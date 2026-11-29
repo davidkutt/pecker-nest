@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import { containerMcpConfig, isHostLocal, type McpConfig, parseAgent, toolOverrides, writeContainerConfig } from "../scripts/container-config.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const dirs: string[] = [];
 after(() => {
@@ -63,18 +63,18 @@ describe("toolOverrides", () => {
 
 describe("writeContainerConfig", () => {
 	it("writes container copies of mcp.json and settings.json over the links", () => {
-		const nest = mkdtempSync(join(tmpdir(), "nest-cc-"));
-		const agentDir = mkdtempSync(join(tmpdir(), "nest-cc-agent-"));
-		dirs.push(nest, agentDir);
-		mkdirSync(join(nest, "agent/agents"), { recursive: true });
-		writeFileSync(join(nest, "agent/mcp.json"), JSON.stringify({ mcpServers: { kb: { url: "http://localhost:9000/mcp" } } }));
-		writeFileSync(join(nest, "agent/settings.json"), JSON.stringify({ subagents: { agentOverrides: { reviewer: { thinking: "high" } } } }));
-		writeFileSync(join(nest, "agent/agents/reviewer.md"), "---\nname: reviewer\ntools: read, mcp:kb/search\n---\n");
-		writeFileSync(join(nest, "agent/agents/worker.md"), "---\nname: worker\ntools: read, bash\n---\n");
-		symlinkSync(join(nest, "agent/mcp.json"), join(agentDir, "mcp.json"));
-		symlinkSync(join(nest, "agent/settings.json"), join(agentDir, "settings.json"));
+		const weaver = mkdtempSync(join(tmpdir(), "weaver-cc-"));
+		const agentDir = mkdtempSync(join(tmpdir(), "weaver-cc-agent-"));
+		dirs.push(weaver, agentDir);
+		mkdirSync(join(weaver, "agent/agents"), { recursive: true });
+		writeFileSync(join(weaver, "agent/mcp.json"), JSON.stringify({ mcpServers: { kb: { url: "http://localhost:9000/mcp" } } }));
+		writeFileSync(join(weaver, "agent/settings.json"), JSON.stringify({ subagents: { agentOverrides: { reviewer: { thinking: "high" } } } }));
+		writeFileSync(join(weaver, "agent/agents/reviewer.md"), "---\nname: reviewer\ntools: read, mcp:kb/search\n---\n");
+		writeFileSync(join(weaver, "agent/agents/worker.md"), "---\nname: worker\ntools: read, bash\n---\n");
+		symlinkSync(join(weaver, "agent/mcp.json"), join(agentDir, "mcp.json"));
+		symlinkSync(join(weaver, "agent/settings.json"), join(agentDir, "settings.json"));
 
-		const report = writeContainerConfig(nest, agentDir);
+		const report = writeContainerConfig(weaver, agentDir);
 
 		assert.equal(report.length, 2);
 		for (const file of ["mcp.json", "settings.json"]) assert.ok(!lstatSync(join(agentDir, file)).isSymbolicLink());
@@ -84,26 +84,26 @@ describe("writeContainerConfig", () => {
 			tools: ["read"],
 		});
 		// The repository files stay untouched.
-		assert.equal(JSON.parse(readFileSync(join(nest, "agent/mcp.json"), "utf-8")).mcpServers.kb.enabled, undefined);
+		assert.equal(JSON.parse(readFileSync(join(weaver, "agent/mcp.json"), "utf-8")).mcpServers.kb.enabled, undefined);
 	});
 
 	it("keeps settings.json linked when no agent uses a disabled server", () => {
-		const nest = mkdtempSync(join(tmpdir(), "nest-cc-"));
-		const agentDir = mkdtempSync(join(tmpdir(), "nest-cc-agent-"));
-		dirs.push(nest, agentDir);
-		mkdirSync(join(nest, "agent/agents"), { recursive: true });
-		writeFileSync(join(nest, "agent/mcp.json"), JSON.stringify({ mcpServers: {} }));
-		writeFileSync(join(nest, "agent/settings.json"), "{}");
-		writeFileSync(join(nest, "agent/agents/worker.md"), "---\nname: worker\ntools: read\n---\n");
-		symlinkSync(join(nest, "agent/settings.json"), join(agentDir, "settings.json"));
+		const weaver = mkdtempSync(join(tmpdir(), "weaver-cc-"));
+		const agentDir = mkdtempSync(join(tmpdir(), "weaver-cc-agent-"));
+		dirs.push(weaver, agentDir);
+		mkdirSync(join(weaver, "agent/agents"), { recursive: true });
+		writeFileSync(join(weaver, "agent/mcp.json"), JSON.stringify({ mcpServers: {} }));
+		writeFileSync(join(weaver, "agent/settings.json"), "{}");
+		writeFileSync(join(weaver, "agent/agents/worker.md"), "---\nname: worker\ntools: read\n---\n");
+		symlinkSync(join(weaver, "agent/settings.json"), join(agentDir, "settings.json"));
 
-		assert.deepEqual(writeContainerConfig(nest, agentDir), []);
+		assert.deepEqual(writeContainerConfig(weaver, agentDir), []);
 		assert.ok(lstatSync(join(agentDir, "settings.json")).isSymbolicLink());
 	});
 });
 
 describe("the repository's agent/mcp.json", () => {
-	const text = readFileSync(join(NEST, "agent/mcp.json"), "utf-8");
+	const text = readFileSync(join(WEAVER, "agent/mcp.json"), "utf-8");
 	const real = JSON.parse(text) as McpConfig;
 
 	it("registers the knowledge base, and the container switches it off (decision of 30.10.2026)", () => {
@@ -119,11 +119,11 @@ describe("the repository's agent/mcp.json", () => {
 
 	it("holds no token, secret or machine-specific path", () => {
 		const kb = real.mcpServers.kb as { headers?: unknown; env?: unknown; oauth?: Record<string, unknown> };
-		// Pi signs in with nest's copy of its Client ID Metadata Document (gh-pages) and keeps the tokens in its auth store.
+		// Pi signs in with weaver's copy of its Client ID Metadata Document (gh-pages) and keeps the tokens in its auth store.
 		assert.equal(kb.headers, undefined, "an Authorization header would be a static token");
 		assert.equal(kb.env, undefined);
 		assert.deepEqual(Object.keys(kb.oauth ?? {}).sort(), ["clientId", "scope"]);
-		assert.equal(kb.oauth?.clientId, "https://davidkutt.github.io/pecker-nest/oauth/pi-client.json");
+		assert.equal(kb.oauth?.clientId, "https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json");
 		assert.doesNotMatch(text, /\/Users\/|\/home\/|~\/|\$\{|"!/, "a home path, an environment variable or a command value");
 	});
 
@@ -136,11 +136,11 @@ describe("the repository's agent/mcp.json", () => {
 	});
 
 	it("is used by no subagent: a subagent with an mcp:kb tool does not start while the server is down", () => {
-		const agentsDir = join(NEST, "agent/agents");
+		const agentsDir = join(WEAVER, "agent/agents");
 		const agents = readdirSync(agentsDir)
 			.filter((file) => file.endsWith(".md"))
 			.map((file) => parseAgent(readFileSync(join(agentsDir, file), "utf-8")));
 		assert.ok(agents.length >= 4);
-		assert.deepEqual(toolOverrides(agents, ["kb"]), {}, "see docs/research/grove-kb-auth.md, P5");
+		assert.deepEqual(toolOverrides(agents, ["kb"]), {}, "see docs/research/granary-kb-auth.md, P5");
 	});
 });

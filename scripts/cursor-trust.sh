@@ -5,14 +5,14 @@
 #   scripts/cursor-trust.sh remove [path]   stop trusting it
 #   scripts/cursor-trust.sh list            show the trusted repositories
 #
-# The list is ~/.config/pecker-nest/cursor-trusted, one absolute path per line (cursor/lib/trust.ts
+# The list is ~/.config/weaver/cursor-trusted, one absolute path per line (cursor/lib/trust.ts
 # reads it). The gate runs the command in a repository's .pi/gate.json with your rights, so it runs
 # only in repositories on this list; the safety hooks apply everywhere. A worktree that Cursor
 # creates from a trusted checkout is trusted with it. The agent cannot run this script or write the
 # list (lib/harness.ts). Runs under macOS bash 3.2; the commands are the same in bash and fish.
 set -euo pipefail
 
-file="$HOME/.config/pecker-nest/cursor-trusted"
+file="$HOME/.config/weaver/cursor-trusted"
 
 usage() {
   echo "usage: scripts/cursor-trust.sh add [path] | remove [path] | list" >&2

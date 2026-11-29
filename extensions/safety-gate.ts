@@ -40,7 +40,7 @@ import {
  * Directories the agent must never write: this package, Pi's agent directory, Claude Code's config
  * directory and ~/.agents (lib/harness.ts says why).
  */
-const HARNESS_DIRS = harnessDirs({ nestDir: resolve(dirname(fileURLToPath(import.meta.url)), "..") });
+const HARNESS_DIRS = harnessDirs({ weaverDir: resolve(dirname(fileURLToPath(import.meta.url)), "..") });
 
 /** APFS on macOS ignores case: `.PI/gate.json` is `.pi/gate.json` there (PathPolicy.caseInsensitive). */
 const CASE_INSENSITIVE = process.platform === "darwin";

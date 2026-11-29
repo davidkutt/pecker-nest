@@ -28,13 +28,13 @@ of `docs/RUNBOOK.md` (24.11.2026).
 One pull request each, in this order.
 
 1. **L1, the perch** (this pull request), details below.
-2. **L2, the splash.** `ctx.ui.setHeader` at startup: a hand-lettered `PECKER NEST` wordmark in ASCII,
+2. **L2, the splash.** `ctx.ui.setHeader` at startup: a hand-lettered `WEAVER` wordmark in ASCII,
    coloured in steps of theme tokens; the bird flies in and lands on the last letter. Below it the router
    models, the last gate result and the number of checkpoints.
 3. **L3, gate scenes and title.** Short overlays (`ctx.ui.custom` with `overlay: true`, experimental in
    Pi): green, the bird flies a lap over the top in a shower of chips; red, it bonks the trunk, stars
    circle, it slides down; stopped, it ducks into its hole. About two seconds, skippable, never takes the
-   keyboard from the editor. The terminal title follows the bird (`(o> pecking - nest`).
+   keyboard from the editor. The terminal title follows the bird (`(o> pecking - weaver`).
 4. **L4, personality.** Seasonal looks (hat from 1 December, fireworks on New Year's Eve), a nightcap
    after 23:00, a streak of green gates, `/bird pet` and `/bird feed`, and `/bird stats`, a tall trunk
    drawn from Pi's session files with the session report's logic (read only).
@@ -81,7 +81,7 @@ they are.
   is going and a few times a second when idle; the timer stops when the widget is disposed and never
   keeps Pi alive.
 - **Controls:** `/bird on` (indicator, footer and perch), `/bird minimal` (indicator and footer, the bird
-  as it was), `/bird off`. `PI_NEST_BIRD=minimal` or `PI_NEST_BIRD=off` starts Pi that way.
+  as it was), `/bird off`. `PI_WEAVER_BIRD=minimal` or `PI_WEAVER_BIRD=off` starts Pi that way.
 
 Tests: every perch line is printable ASCII and never wider than the given width (widths 0 to 200, every
 pose, many points in time); the perch is always five rows when it draws; poses, hole stages, chips,
@@ -90,10 +90,10 @@ perch when a pose started and when the bird went idle.
 
 ## L1b: the meter
 
-nest reserves 800k tokens for compaction (`compaction.modelOverrides` in `agent/settings.json`), so Pi
+weaver reserves 800k tokens for compaction (`compaction.modelOverrides` in `agent/settings.json`), so Pi
 1.5.0 compacts at the routed model's window minus that reserve: 248,576 tokens, about 24% of the
 1,048,576-token window. Pi's footer counts against the whole window and turns yellow only at 70% of it,
-which a nest session never reaches. The meter counts against the compaction point.
+which a weaver session never reaches. The meter counts against the compaction point.
 
 Decisions (24.11.2026, rows "Specht: Meter" to "Specht: was er liest" in `docs/RUNBOOK.md`):
 

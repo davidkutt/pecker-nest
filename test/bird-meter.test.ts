@@ -36,49 +36,49 @@ import type { Paint } from "../extensions/lib/bird.ts";
 
 const tag: Paint = (color, text) => `<${color}>${text}</>`;
 
-/** nest's settings (agent/settings.json) and the 1,048,576-token window of Flash, GLM 5.3 and Kimi K3.1 Pro. */
-const NEST = { modelOverrides: { "router/escalate": { reserveTokens: 800_000 } } };
+/** weaver's settings (agent/settings.json) and the 1,048,576-token window of Flash, GLM 5.3 and Kimi K3.1 Pro. */
+const WEAVER = { modelOverrides: { "router/escalate": { reserveTokens: 800_000 } } };
 const ROUTER = { provider: "router", id: "escalate" };
 const WINDOW = 1_048_576;
-const POINT = compactionPoint(NEST, ROUTER, WINDOW);
+const POINT = compactionPoint(WEAVER, ROUTER, WINDOW);
 
 const reading = (tokens: number | null, cost = 0): MeterReading => ({ context: { tokens, point: POINT }, sessionCost: cost });
-/** Tokens for a fill of the nest compaction point. */
+/** Tokens for a fill of the weaver compaction point. */
 const tokensAt = (fill: number) => Math.round(fill * POINT.point);
 const play = (...events: MeterEvent[]): MeterState => events.reduce(nextMeter, METER_IDLE);
 
 describe("compaction point", () => {
-	it("takes the selected model's override: nest compacts at 248,576 tokens", () => {
+	it("takes the selected model's override: weaver compacts at 248,576 tokens", () => {
 		assert.deepEqual(POINT, { window: WINDOW, reserve: 800_000, enabled: true, point: 248_576, source: "router/escalate" });
 	});
 
 	it("falls back to reserveTokens, then to Pi's default, like Pi's getCompactionSettings", () => {
 		const flash = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" };
-		assert.deepEqual(compactionPoint({ ...NEST, reserveTokens: 50_000 }, flash, WINDOW), {
+		assert.deepEqual(compactionPoint({ ...WEAVER, reserveTokens: 50_000 }, flash, WINDOW), {
 			window: WINDOW,
 			reserve: 50_000,
 			enabled: true,
 			point: WINDOW - 50_000,
 			source: "compaction.reserveTokens",
 		});
-		assert.equal(compactionPoint(NEST, flash, WINDOW).reserve, DEFAULT_RESERVE_TOKENS);
+		assert.equal(compactionPoint(WEAVER, flash, WINDOW).reserve, DEFAULT_RESERVE_TOKENS);
 		assert.equal(compactionPoint(undefined, ROUTER, WINDOW).point, WINDOW - 16_384);
-		assert.equal(compactionPoint(NEST, undefined, WINDOW).source, "Pi default");
+		assert.equal(compactionPoint(WEAVER, undefined, WINDOW).source, "Pi default");
 		// An override without reserveTokens (only keepRecentTokens) falls through.
 		assert.equal(compactionPoint({ reserveTokens: 1_000, modelOverrides: { "router/escalate": {} } }, ROUTER, WINDOW).reserve, 1_000);
 		// Only the model's own key counts.
-		assert.equal(compactionPoint(NEST, { provider: "constructor", id: "" }, WINDOW).source, "Pi default");
+		assert.equal(compactionPoint(WEAVER, { provider: "constructor", id: "" }, WINDOW).source, "Pi default");
 	});
 
 	it("is the whole window without auto-compaction", () => {
-		const off = compactionPoint({ ...NEST, enabled: false }, ROUTER, WINDOW);
+		const off = compactionPoint({ ...WEAVER, enabled: false }, ROUTER, WINDOW);
 		assert.equal(off.enabled, false);
 		assert.equal(off.point, WINDOW);
 		assert.equal(noRoom(off), false);
 	});
 
 	it("knows when the reserve leaves no room", () => {
-		const tight = compactionPoint(NEST, ROUTER, 524_288);
+		const tight = compactionPoint(WEAVER, ROUTER, 524_288);
 		assert.equal(tight.point, 524_288 - 800_000);
 		assert.ok(noRoom(tight));
 		assert.ok(noRoom(compactionPoint({ reserveTokens: 1000 }, ROUTER, 1000)));
@@ -334,9 +334,9 @@ describe("/meter", () => {
 
 	it("explains an unknown context, auto-compaction off, no room and no model", () => {
 		assert.equal(meterReport("context", reading(null)), "context unknown until the next answer (just compacted)");
-		const off = compactionPoint({ ...NEST, enabled: false }, ROUTER, WINDOW);
+		const off = compactionPoint({ ...WEAVER, enabled: false }, ROUTER, WINDOW);
 		assert.equal(meterReport("both", { context: { tokens: 30_000, point: off }, sessionCost: 0 }), "context 30k of the 1.0M window (3%), auto-compaction off - session $0.000");
-		const tight = compactionPoint(NEST, ROUTER, 524_288);
+		const tight = compactionPoint(WEAVER, ROUTER, 524_288);
 		assert.equal(meterReport("both", { context: { tokens: 30_000, point: tight }, sessionCost: 0 }), "reserve 800k >= window 524k: Pi compacts before every request - session $0.000");
 		assert.equal(meterReport("context", { context: { tokens: null, point: tight }, sessionCost: 0 }), "reserve 800k >= window 524k: Pi compacts before every request (router/escalate)");
 		assert.equal(meterReport("context", { sessionCost: 0 }), "context unknown: no model with a context window");

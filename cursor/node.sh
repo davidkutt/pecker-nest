@@ -1,12 +1,12 @@
 #!/bin/sh
-# Starts a Node script of pecker-nest's Cursor hooks with the Node that scripts/link.sh recorded.
+# Starts a Node script of weaver's Cursor hooks with the Node that scripts/link.sh recorded.
 #
 #   cursor/node.sh <script below cursor/> [args...]
 #
 # Cursor starts hooks from a GUI app whose PATH may lack the Node you use in a terminal (Homebrew's
 # /opt/homebrew/bin, or a Node from fnm, whose `command -v node` points into a per-shell directory
 # that disappears with the shell). So this does not look Node up on PATH: scripts/link.sh writes the
-# resolved absolute path of `node` to ~/.config/pecker-nest/cursor-node.
+# resolved absolute path of `node` to ~/.config/weaver/cursor-node.
 #
 # When that file, that Node or the script is missing, this says so on stderr. For the three
 # permission hooks of the adapter (failClosed in cursor/hooks.json) it also answers deny with the
@@ -26,8 +26,8 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
 name=$1
 script="$here/$name"
 shift
-config="${HOME}/.config/pecker-nest/cursor-node"
-relink="Run ~/dev/pecker-nest/scripts/link.sh --cursor again (--cursor-capture for the capture hook)."
+config="${HOME}/.config/weaver/cursor-node"
+relink="Run ~/dev/weaver/scripts/link.sh --cursor again (--cursor-capture for the capture hook)."
 
 # JSON string content: backslashes and quotes escaped, control characters dropped.
 esc() {
@@ -35,8 +35,8 @@ esc() {
 }
 
 fail() {
-  echo "pecker-nest: $1" >&2
-  message="Blocked by pecker-nest: the hook cannot start Node, so nothing can run until the user fixes it: $1 Do not try to work around this block. Tell the user what you wanted to do and why; they can do it themselves."
+  echo "weaver: $1" >&2
+  message="Blocked by weaver: the hook cannot start Node, so nothing can run until the user fixes it: $1 Do not try to work around this block. Tell the user what you wanted to do and why; they can do it themselves."
   case "$name" in
     hooks/before-shell-execution.ts | hooks/pre-tool-use.ts)
       printf '{"permission":"deny","user_message":"%s","agent_message":"%s"}\n' "$(esc "$message")" "$(esc "$message")"

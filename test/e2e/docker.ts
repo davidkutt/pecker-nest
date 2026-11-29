@@ -1,6 +1,6 @@
 /**
  * Headless container check (acceptance tests 10 and 11): docker/pi-run.sh runs a task in the
- * pecker-nest image against a scratch repository, with the scripted OpenRouter mock on the host.
+ * weaver image against a scratch repository, with the scripted OpenRouter mock on the host.
  * The model breaks the gate once, repairs it, and tries to read a host path outside the repo.
  *
  *   scripts/build-image.sh
@@ -18,9 +18,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MockOpenRouter, type Reply } from "./mock-openrouter.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const HOST_ONLY_PATH = join(NEST, "package.json");
-const root = mkdtempSync(join(tmpdir(), "nest-docker-"));
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const HOST_ONLY_PATH = join(WEAVER, "package.json");
+const root = mkdtempSync(join(tmpdir(), "weaver-docker-"));
 
 const write = (content: string): Reply => ({ tools: [{ name: "write", input: { path: "value.txt", content } }] });
 const mock = new MockOpenRouter((request) => {
@@ -41,14 +41,14 @@ writeFileSync(join(repo, "value.txt"), "ok\n");
 spawnSync("bash", ["-c", "git init -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm init"], { cwd: repo });
 // The repository's models.json with OpenRouter pointed at the mock, mounted over the linked file.
 const models = join(root, "models.json");
-const modelsJson = JSON.parse(readFileSync(join(NEST, "agent/models.json"), "utf-8"));
+const modelsJson = JSON.parse(readFileSync(join(WEAVER, "agent/models.json"), "utf-8"));
 modelsJson.providers.openrouter.baseUrl = `http://127.0.0.1:${port}/api/v1`;
 writeFileSync(models, JSON.stringify(modelsJson));
 
 const logs = join(root, "logs");
 // Async on purpose: the mock answers from this process's event loop.
 const run = await new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
-	const child = spawn(join(NEST, "docker/pi-run.sh"), ["-C", repo, "[scenario:docker] make the gate green"], {
+	const child = spawn(join(WEAVER, "docker/pi-run.sh"), ["-C", repo, "[scenario:docker] make the gate green"], {
 		stdio: ["ignore", "pipe", "pipe"],
 		env: {
 			...process.env,
@@ -56,7 +56,7 @@ const run = await new Promise<{ status: number | null; stdout: string; stderr: s
 			PI_RUN_OPENROUTER_API_KEY: "sk-or-mock",
 			PI_RUN_ALLOW_STALE_IMAGE: "1",
 			PI_RUN_LOG_DIR: logs,
-			PI_RUN_DOCKER_ARGS: `--network host -v ${models}:/home/node/dev/pecker-nest/agent/models.json:ro`,
+			PI_RUN_DOCKER_ARGS: `--network host -v ${models}:/home/node/dev/weaver/agent/models.json:ro`,
 		},
 	});
 	let stdout = "";

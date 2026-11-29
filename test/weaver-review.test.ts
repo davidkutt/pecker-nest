@@ -29,11 +29,11 @@ import {
 	TAGS,
 	toRecord,
 	type Window,
-} from "../scripts/nest-review.ts";
+} from "../scripts/weaver-review.ts";
 import { encodeCwd } from "../scripts/session-report.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = join(NEST, "scripts/nest-review.ts");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPT = join(WEAVER, "scripts/weaver-review.ts");
 const HOME = "/Users/david";
 const REPO = "/Users/david/dev/undertext";
 
@@ -73,13 +73,13 @@ const window: Window = { start: "2026-11-20T08:00:00.000Z", end: "2026-11-20T11:
 
 function facts(overrides: Partial<Facts> = {}): Facts {
 	return {
-		origin: "nest",
+		origin: "weaver",
 		pr,
 		window,
 		piSessions: [{ file: "/s/a.jsonl", start: "2026-11-20T09:00:00Z", end: "2026-11-20T11:30:00Z", commits: 2, edits: 14 }],
 		cursor: emptyActivity(),
 		local: { head: pr.headRefOid, matchesPr: true, dirty: false, gateConfig: `${REPO}/.pi/gate.json`, canRunCheck: true },
-		nest: { config: "pecker-nest e0c4cfd, Pi 1.5.0", commit: "e0c4cfd", dirty: false, changedSinceWindowStart: false },
+		weaver: { config: "weaver e0c4cfd, Pi 1.5.0", commit: "e0c4cfd", dirty: false, changedSinceWindowStart: false },
 		...overrides,
 	};
 }
@@ -152,7 +152,7 @@ describe("Pi sessions", () => {
 	}
 
 	it("lists the sessions that overlap the window with their commits and edits", () => {
-		const sessions = tempDir("nest-review-sessions-");
+		const sessions = tempDir("weaver-review-sessions-");
 		const dir = join(sessions, encodeCwd(REPO));
 		mkdirSync(dir, { recursive: true });
 		session(dir, "old.jsonl", ["2026-11-19T09:00:00Z", "2026-11-19T10:00:00Z"], 3);
@@ -169,7 +169,7 @@ describe("Pi sessions", () => {
 	});
 
 	it("finds nothing for a repository Pi never ran in", () => {
-		assert.deepEqual(piSessions("/nowhere", window, pr, { PI_CODING_AGENT_SESSION_DIR: tempDir("nest-review-empty-") }), []);
+		assert.deepEqual(piSessions("/nowhere", window, pr, { PI_CODING_AGENT_SESSION_DIR: tempDir("weaver-review-empty-") }), []);
 	});
 });
 
@@ -219,7 +219,7 @@ describe("assess", () => {
 		assert.deepEqual(verdict.aborts, ["gh pr view failed (exit 1)"]);
 	});
 
-	it("stops a nest review without a Pi session, and points to --from cursor when nest was only the default", () => {
+	it("stops a weaver review without a Pi session, and points to --from cursor when weaver was only the default", () => {
 		const verdict = assess(facts({ piSessions: [], piDir: "/s/--undertext--" }));
 		assert.match(verdict.aborts.join("\n"), /no Pi session.*\/s\/--undertext--/);
 		assert.doesNotMatch(verdict.aborts.join("\n"), /--from cursor/);
@@ -227,12 +227,12 @@ describe("assess", () => {
 		assert.match(defaulted.aborts.join("\n"), /no Pi session.*--from was not given.*--from cursor/);
 	});
 
-	it("asks David about Cursor turns that changed files beside or outside nest's sessions", () => {
+	it("asks David about Cursor turns that changed files beside or outside weaver's sessions", () => {
 		const cursor = { ...emptyActivity(), changedTurns: ["2026-11-20T10:00:00.000Z", "2026-11-20T08:30:00.000Z"] };
 		const verdict = assess(facts({ cursor }));
 		assert.deepEqual(verdict.aborts, []);
-		assert.match(verdict.warnings.join("\n"), /outside nest's sessions \(1 turn\(s\): 2026-11-20T08:30:00.000Z\)/);
-		assert.match(verdict.warnings.join("\n"), /in 1 turn\(s\) while nest's sessions ran/);
+		assert.match(verdict.warnings.join("\n"), /outside weaver's sessions \(1 turn\(s\): 2026-11-20T08:30:00.000Z\)/);
+		assert.match(verdict.warnings.join("\n"), /in 1 turn\(s\) while weaver's sessions ran/);
 	});
 
 	it("stops a Cursor review when a Pi session made commits of the PR, and asks about other Pi edits", () => {
@@ -271,12 +271,12 @@ describe("assess", () => {
 		assert.deepEqual(assess(facts({ pr: red, local: elsewhere })).aborts, [], "a red CI is a final state");
 	});
 
-	it("warns about a changed nest, a large diff and sessions without commits", () => {
+	it("warns about a changed weaver, a large diff and sessions without commits", () => {
 		const big = { ...pr, files: Array.from({ length: 41 }, (_, index) => ({ path: `f${index}`, additions: 1, deletions: 0 })) };
 		const verdict = assess(
 			facts({
 				pr: big,
-				nest: { config: "c", commit: "e0c4cfd", dirty: true, changedSinceWindowStart: true },
+				weaver: { config: "c", commit: "e0c4cfd", dirty: true, changedSinceWindowStart: true },
 				piSessions: [{ file: "/s/plan.jsonl", start: "2026-11-20T08:10:00Z", end: "2026-11-20T08:50:00Z", commits: 0, edits: 0 }, ...facts().piSessions],
 			}),
 		);
@@ -291,7 +291,7 @@ describe("collect output", () => {
 	it("holds counts, dates and paths, not titles or commit messages", () => {
 		const text = renderCollect(facts(), assess(facts()));
 		assert.match(text, /#12 \(open\)/);
-		assert.match(text, /^- Origin: nest$/m);
+		assert.match(text, /^- Origin: weaver$/m);
 		assert.match(text, /2 commit\(s\), 2 file\(s\), \+180 −4/);
 		assert.match(text, /\| `\/s\/a\.jsonl` \| .* \| 2 \| 14 \|/);
 		assert.match(text, /scripts\/session-report\.ts \/s\/a\.jsonl/);
@@ -308,19 +308,19 @@ describe("collect output", () => {
 
 describe("saved reviews", () => {
 	const review = (date: string, pr: number, findings: [string, string][], observe: string[] = []) =>
-		JSON.stringify({ kind: "review", date, repo: "undertext", pr, from: "nest", nestCommit: "e0c4cfd", reviewer: "Claude", taskMet: "partly", findings: findings.map(([lever, tag]) => ({ lever, tag })), observe: observe.map((tag) => ({ tag })) });
+		JSON.stringify({ kind: "review", date, repo: "undertext", pr, from: "weaver", weaverCommit: "e0c4cfd", reviewer: "Claude", taskMet: "partly", findings: findings.map(([lever, tag]) => ({ lever, tag })), observe: observe.map((tag) => ({ tag })) });
 
 	it("has six levers and tags in kebab case", () => {
 		assert.equal(LEVERS.length, 6);
 		for (const tag of Object.keys(TAGS)) assert.match(tag, /^[a-z]+(-[a-z]+)*$/);
 	});
 
-	it("reads nest-review blocks in Markdown and lines in .jsonl", () => {
-		const markdown = ["# Review", "", "```json", "{\"kind\":\"review\"}", "```", "", "```nest-review", review("2026-11-20", 12, [["instructions", "tests-not-run"]]), "```"].join("\n");
+	it("reads weaver-review blocks in Markdown and lines in .jsonl", () => {
+		const markdown = ["# Review", "", "```json", "{\"kind\":\"review\"}", "```", "", "```weaver-review", review("2026-11-20", 12, [["instructions", "tests-not-run"]]), "```"].join("\n");
 		const fromMarkdown = parseRecords(markdown, "/r/2026-11-20-undertext-pr12.md");
-		assert.equal(fromMarkdown.records.length, 1, "only nest-review blocks count");
+		assert.equal(fromMarkdown.records.length, 1, "only weaver-review blocks count");
 		assert.deepEqual(fromMarkdown.errors, []);
-		const lines = `${review("2026-11-21", 13, [])}\n\n${JSON.stringify({ kind: "fix", date: "2026-11-22", lever: "instructions", tag: "tests-not-run", ref: "pecker-nest#15" })}\n`;
+		const lines = `${review("2026-11-21", 13, [])}\n\n${JSON.stringify({ kind: "fix", date: "2026-11-22", lever: "instructions", tag: "tests-not-run", ref: "weaver#15" })}\n`;
 		const fromJsonl = parseRecords(lines, "/r/fixes.jsonl");
 		assert.deepEqual(
 			fromJsonl.records.map((record) => record.kind),
@@ -329,7 +329,7 @@ describe("saved reviews", () => {
 	});
 
 	it("names a broken record by file and line, never by its content", () => {
-		const text = ["```nest-review", "{broken", JSON.stringify({ kind: "review", date: "2026-11-20", repo: "secret-repo", pr: 1, from: "nest", findings: [{ lever: "vibes", tag: "x" }] }), "```"].join("\n");
+		const text = ["```weaver-review", "{broken", JSON.stringify({ kind: "review", date: "2026-11-20", repo: "secret-repo", pr: 1, from: "weaver", findings: [{ lever: "vibes", tag: "x" }] }), "```"].join("\n");
 		const { records, errors } = parseRecords(text, "/r/a.md");
 		assert.equal(records.length, 0);
 		assert.deepEqual(errors, ["a.md:2: not valid JSON", "a.md:3: finding with an unknown lever"]);
@@ -346,7 +346,7 @@ describe("saved reviews", () => {
 				review("2026-11-19", 11, [["instructions", "tests-not-run"]], ["edit-loop"]),
 				review("2026-11-23", 14, [["harness", "made-up-tag"]]),
 				review("2026-11-24", 15, [["instructions", "tests-not-run"]]),
-				JSON.stringify({ kind: "fix", date: "2026-11-20", lever: "instructions", tag: "tests-not-run", ref: "pecker-nest#15" }),
+				JSON.stringify({ kind: "fix", date: "2026-11-20", lever: "instructions", tag: "tests-not-run", ref: "weaver#15" }),
 			].join("\n"),
 			"/r/all.jsonl",
 		);
@@ -355,12 +355,12 @@ describe("saved reviews", () => {
 		const tests = patterns.rows[0];
 		assert.deepEqual(
 			{ ...tests, prs: tests.prs.join(",") },
-			{ lever: "instructions", tag: "tests-not-run", reviews: 3, prs: "undertext#10,undertext#11,undertext#15", lastSeen: "2026-11-24", known: true, fix: { date: "2026-11-20", ref: "pecker-nest#15", reviewsAfter: 2, seenAfter: 1 } },
+			{ lever: "instructions", tag: "tests-not-run", reviews: 3, prs: "undertext#10,undertext#11,undertext#15", lastSeen: "2026-11-24", known: true, fix: { date: "2026-11-20", ref: "weaver#15", reviewsAfter: 2, seenAfter: 1 } },
 		);
 		assert.deepEqual(patterns.observed, [{ tag: "edit-loop", reviews: 2, prs: ["undertext#10", "undertext#11"], known: true }]);
 		const text = renderPatterns(patterns, ["x.md:3: not valid JSON"]);
 		assert.match(text, /\| Instructions \| tests-not-run \*\*recurring\*\* \| 3 \|/);
-		assert.match(text, /fix 2026-11-20 \(pecker-nest#15\): in 1 of 2 later review\(s\)/);
+		assert.match(text, /fix 2026-11-20 \(weaver#15\): in 1 of 2 later review\(s\)/);
 		assert.match(text, /made-up-tag \(new\)/);
 		assert.match(text, /Tags not in the list .*: made-up-tag\./);
 		assert.match(text, /edit-loop: 2 review\(s\).*due for a fix/);
@@ -371,8 +371,8 @@ describe("saved reviews", () => {
 
 describe("CLI", () => {
 	it("prints the patterns of a reviews folder", () => {
-		const dir = tempDir("nest-review-reviews-");
-		writeFileSync(join(dir, "2026-11-20-undertext-pr12.md"), ["# Review", "```nest-review", JSON.stringify({ kind: "review", date: "2026-11-20", repo: "undertext", pr: 12, from: "nest", findings: [{ lever: "task", tag: "scope-creep" }] }), "```"].join("\n"));
+		const dir = tempDir("weaver-review-reviews-");
+		writeFileSync(join(dir, "2026-11-20-undertext-pr12.md"), ["# Review", "```weaver-review", JSON.stringify({ kind: "review", date: "2026-11-20", repo: "undertext", pr: 12, from: "weaver", findings: [{ lever: "task", tag: "scope-creep" }] }), "```"].join("\n"));
 		writeFileSync(join(dir, "notes.txt"), "ignored");
 		const result = spawnSync(process.execPath, [SCRIPT, "patterns", "--dir", dir, "--json"], { encoding: "utf-8" });
 		assert.equal(result.status, 0, result.stderr);
@@ -382,7 +382,7 @@ describe("CLI", () => {
 	});
 
 	it("collects the facts of a pull request with gh, git and Pi's session folder", () => {
-		const repo = realpathSync(tempDir("nest-review-repo-"));
+		const repo = realpathSync(tempDir("weaver-review-repo-"));
 		const git = (args: string[], date: string) =>
 			spawnSync("git", args, {
 				cwd: repo,
@@ -400,13 +400,13 @@ describe("CLI", () => {
 		const first = commit("a", "2026-11-20T10:00:00Z");
 		const head = commit("b", "2026-11-20T11:00:00Z");
 
-		const bin = tempDir("nest-review-bin-");
+		const bin = tempDir("weaver-review-bin-");
 		const view = { ...ghJson, headRefOid: head, commits: [{ oid: first, committedDate: "2026-11-20T10:00:00Z" }, { oid: head, committedDate: "2026-11-20T11:00:00Z" }] };
 		writeFileSync(join(bin, "view.json"), JSON.stringify(view));
 		writeFileSync(join(bin, "gh"), `#!/bin/sh\n[ "$1 $2" = "pr view" ] && exec cat "${join(bin, "view.json")}"\nexit 1\n`);
 		chmodSync(join(bin, "gh"), 0o755);
 
-		const sessions = tempDir("nest-review-pi-");
+		const sessions = tempDir("weaver-review-pi-");
 		mkdirSync(join(sessions, encodeCwd(repo)));
 		const file = join(sessions, encodeCwd(repo), "build.jsonl");
 		writeFileSync(
@@ -418,8 +418,8 @@ describe("CLI", () => {
 				.map((entry) => JSON.stringify(entry))
 				.join("\n"),
 		);
-		const home = tempDir("nest-review-home-");
-		const result = spawnSync(process.execPath, [SCRIPT, "collect", "--from", "nest", "--pr", "12", "--json"], {
+		const home = tempDir("weaver-review-home-");
+		const result = spawnSync(process.execPath, [SCRIPT, "collect", "--from", "weaver", "--pr", "12", "--json"], {
 			cwd: repo,
 			encoding: "utf-8",
 			env: { HOME: home, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, PI_CODING_AGENT_SESSION_DIR: sessions },
@@ -437,22 +437,22 @@ describe("CLI", () => {
 		assert.deepEqual(collected.aborts, []);
 
 		const env = { HOME: home, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, PI_CODING_AGENT_SESSION_DIR: sessions };
-		assert.equal(collected.origin, "nest");
+		assert.equal(collected.origin, "weaver");
 		assert.equal(collected.originDefault, false);
 		const defaulted = spawnSync(process.execPath, [SCRIPT, "collect", "--pr", "12", "--json"], { cwd: repo, encoding: "utf-8", env });
 		assert.equal(defaulted.status, 0, defaulted.stdout + defaulted.stderr);
-		assert.equal(JSON.parse(defaulted.stdout).origin, "nest", "without --from the origin is nest");
+		assert.equal(JSON.parse(defaulted.stdout).origin, "weaver", "without --from the origin is weaver");
 		assert.equal(JSON.parse(defaulted.stdout).originDefault, true);
 		const text = spawnSync(process.execPath, [SCRIPT, "collect", "--pr", "12"], { cwd: repo, encoding: "utf-8", env });
-		assert.match(text.stdout, /^- Origin: nest \(default, no --from\)$/m);
+		assert.match(text.stdout, /^- Origin: weaver \(default, no --from\)$/m);
 	});
 
 	it("rejects unknown commands, arguments and a bad --last", () => {
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "review"], { encoding: "utf-8" }).status, 2);
-		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--frm", "nest"], { encoding: "utf-8" }).status, 2);
+		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--frm", "weaver"], { encoding: "utf-8" }).status, 2);
 		const pi = spawnSync(process.execPath, [SCRIPT, "collect", "--from", "pi"], { encoding: "utf-8" });
 		assert.equal(pi.status, 2);
-		assert.match(pi.stderr, /--from expects nest or cursor, got pi/);
+		assert.match(pi.stderr, /--from expects weaver or cursor, got pi/);
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "patterns", "--last", "0"], { encoding: "utf-8" }).status, 2);
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--since", "yesterday-ish"], { encoding: "utf-8" }).status, 2);
 	});

@@ -7,7 +7,7 @@
  *   node scripts/probe-openrouter.ts --only endpoints      # endpoints, loop, replay, thinking (comma-separated)
  *
  * Key: PROBE_OPENROUTER_API_KEY, else the macOS Keychain item of docker/pi-run.sh
- * (pecker-nest-container-key, or PI_RUN_KEYCHAIN_SERVICE). OPENROUTER_API_KEY is never used on its
+ * (weaver-container-key, or PI_RUN_KEYCHAIN_SERVICE). OPENROUTER_API_KEY is never used on its
  * own; to probe with it, pass it on purpose: PROBE_OPENROUTER_API_KEY="$OPENROUTER_API_KEY".
  *
  * The chat requests go through Pi's own client (@earendil-works/pi-coding-agent's ModelRuntime
@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 import type { Api, AssistantMessage, Context, Message, Model, Tool } from "@earendil-works/pi-ai";
 import { FLASH, GLM, KIMI, PROVIDER } from "../extensions/lib/router-logic.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const SECTIONS = ["endpoints", "loop", "replay", "thinking"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -50,7 +50,7 @@ export type Effort = "high" | "max";
 
 // ---------------------------------------------------------------- key
 
-export const KEYCHAIN_SERVICE = "pecker-nest-container-key";
+export const KEYCHAIN_SERVICE = "weaver-container-key";
 
 /**
  * The probe's key: PROBE_OPENROUTER_API_KEY, else the Keychain item. An exported
@@ -534,8 +534,8 @@ interface Client {
 /** Pi's model runtime with this repo's agent/models.json, and nothing from ~/.pi/agent. */
 export async function createClient(key: string, options: { maxTokens: number; baseUrl?: string }): Promise<Client> {
 	const { ModelRuntime } = await import("@earendil-works/pi-coding-agent");
-	const scratch = mkdtempSync(join(tmpdir(), "nest-probe-"));
-	let modelsPath = join(NEST, "agent/models.json");
+	const scratch = mkdtempSync(join(tmpdir(), "weaver-probe-"));
+	let modelsPath = join(WEAVER, "agent/models.json");
 	if (options.baseUrl) {
 		const models = JSON.parse(readFileSync(modelsPath, "utf-8"));
 		models.providers[PROVIDER].baseUrl = options.baseUrl;
@@ -778,13 +778,13 @@ async function main(argv: string[]) {
 		console.error("PROBE_MAX_TOKENS must be an integer of at least 64");
 		process.exit(2);
 	}
-	const routing = routingOf(JSON.parse(readFileSync(join(NEST, "agent/models.json"), "utf-8")));
-	const piVersion = JSON.parse(readFileSync(join(NEST, "node_modules/@earendil-works/pi-coding-agent/package.json"), "utf-8")).version as string;
+	const routing = routingOf(JSON.parse(readFileSync(join(WEAVER, "agent/models.json"), "utf-8")));
+	const piVersion = JSON.parse(readFileSync(join(WEAVER, "node_modules/@earendil-works/pi-coding-agent/package.json"), "utf-8")).version as string;
 	const client = await createClient(resolved.key, { maxTokens, ...(process.env.PROBE_BASE_URL ? { baseUrl: process.env.PROBE_BASE_URL } : {}) });
 	try {
 		const report = await probe(client, sections, { keySource: resolved.source, maxTokens, routing, piVersion }, process.env.PROBE_EXTRA_BODY);
 		const markdown = renderReport(report);
-		const file = join(NEST, "runs", `probe-${report.startedAt.replace(/[:.]/g, "-")}.md`);
+		const file = join(WEAVER, "runs", `probe-${report.startedAt.replace(/[:.]/g, "-")}.md`);
 		mkdirSync(dirname(file), { recursive: true });
 		writeFileSync(file, markdown);
 		process.stdout.write(markdown);

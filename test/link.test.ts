@@ -1,7 +1,7 @@
 /**
  * scripts/link.sh --claude / --cursor / --pi: the supervision skills in each tool's skills directory,
  * the review skill in Claude Code's and Cursor's only, idempotent, and nothing foreign moved or replaced. HOME is a scratch directory with
- * ~/dev/pecker-nest pointing at this checkout. Also checks that Pi's package leaves the skills out.
+ * ~/dev/weaver pointing at this checkout. Also checks that Pi's package leaves the skills out.
  */
 
 import assert from "node:assert/strict";
@@ -13,11 +13,11 @@ import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import { DefaultPackageManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LINK = join(NEST, "scripts/link.sh");
-const SKILLS = ["nest-supervise", "nest-handoff"];
-/** Not for Pi: there nest's own models would grade nest's work. */
-const REVIEW = "nest-review";
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const LINK = join(WEAVER, "scripts/link.sh");
+const SKILLS = ["weaver-supervise", "weaver-handoff"];
+/** Not for Pi: there weaver's own models would grade weaver's work. */
+const REVIEW = "weaver-review";
 
 const dirs: string[] = [];
 after(() => {
@@ -25,10 +25,10 @@ after(() => {
 });
 
 function scratchHome(): string {
-	const home = mkdtempSync(join(tmpdir(), "nest-link-"));
+	const home = mkdtempSync(join(tmpdir(), "weaver-link-"));
 	dirs.push(home);
 	mkdirSync(join(home, "dev"));
-	symlinkSync(NEST, join(home, "dev", "pecker-nest"));
+	symlinkSync(WEAVER, join(home, "dev", "weaver"));
 	return home;
 }
 
@@ -48,7 +48,7 @@ describe("scripts/link.sh skill links", () => {
 			const expected = tool === "pi" ? SKILLS : [...SKILLS, REVIEW];
 			assert.deepEqual(readdirSync(dir).sort(), [...expected].sort(), dir);
 			for (const name of expected) {
-				assert.equal(readlinkSync(join(dir, name)), join(NEST, "skills", name));
+				assert.equal(readlinkSync(join(dir, name)), join(WEAVER, "skills", name));
 				assert.match(readFileSync(join(dir, name, "SKILL.md"), "utf-8"), new RegExp(`^---\\nname: ${name}\\n`));
 			}
 		}
@@ -61,7 +61,7 @@ describe("scripts/link.sh skill links", () => {
 	it("only links the tools it is asked for", () => {
 		const home = scratchHome();
 		assert.equal(link(home, "--cursor").status, 0);
-		assert.ok(existsSync(join(skillDirs(home).cursor, "nest-supervise")));
+		assert.ok(existsSync(join(skillDirs(home).cursor, "weaver-supervise")));
 		assert.ok(existsSync(join(skillDirs(home).cursor, REVIEW)));
 		assert.ok(!existsSync(skillDirs(home).claude));
 		assert.ok(!existsSync(skillDirs(home).pi));
@@ -71,22 +71,22 @@ describe("scripts/link.sh skill links", () => {
 		const home = scratchHome();
 		const { claude, cursor } = skillDirs(home);
 		mkdirSync(claude, { recursive: true });
-		mkdirSync(join(cursor, "nest-handoff"), { recursive: true });
-		symlinkSync(join(NEST, "claude/skills/nest-supervise"), join(claude, "nest-supervise"));
-		symlinkSync("/elsewhere/nest-handoff", join(claude, "nest-handoff"));
-		writeFileSync(join(cursor, "nest-handoff/SKILL.md"), "mine\n");
+		mkdirSync(join(cursor, "weaver-handoff"), { recursive: true });
+		symlinkSync(join(WEAVER, "claude/skills/weaver-supervise"), join(claude, "weaver-supervise"));
+		symlinkSync("/elsewhere/weaver-handoff", join(claude, "weaver-handoff"));
+		writeFileSync(join(cursor, "weaver-handoff/SKILL.md"), "mine\n");
 
 		const check = link(home, "--check", "--claude", "--cursor");
 		assert.equal(check.status, 1);
-		assert.match(check.stdout, /^missing .*\/\.claude\/skills\/nest-supervise -> /m);
-		assert.match(check.stdout, /^foreign .*\/\.claude\/skills\/nest-handoff is not a link into /m);
+		assert.match(check.stdout, /^missing .*\/\.claude\/skills\/weaver-supervise -> /m);
+		assert.match(check.stdout, /^foreign .*\/\.claude\/skills\/weaver-handoff is not a link into /m);
 
 		const run = link(home, "--claude", "--cursor");
 		assert.equal(run.status, 1, "a foreign entry is reported");
-		assert.equal(readlinkSync(join(claude, "nest-supervise")), join(NEST, "skills/nest-supervise"));
-		assert.equal(readlinkSync(join(claude, "nest-handoff")), "/elsewhere/nest-handoff");
-		assert.equal(readFileSync(join(cursor, "nest-handoff/SKILL.md"), "utf-8"), "mine\n");
-		assert.equal(readlinkSync(join(cursor, "nest-supervise")), join(NEST, "skills/nest-supervise"));
+		assert.equal(readlinkSync(join(claude, "weaver-supervise")), join(WEAVER, "skills/weaver-supervise"));
+		assert.equal(readlinkSync(join(claude, "weaver-handoff")), "/elsewhere/weaver-handoff");
+		assert.equal(readFileSync(join(cursor, "weaver-handoff/SKILL.md"), "utf-8"), "mine\n");
+		assert.equal(readlinkSync(join(cursor, "weaver-supervise")), join(WEAVER, "skills/weaver-supervise"));
 		for (const dir of [claude, cursor]) assert.deepEqual(readdirSync(dir).filter((name) => name.includes(".bak.")), [], "no backup that would load as a second skill");
 	});
 
@@ -98,11 +98,11 @@ describe("scripts/link.sh skill links", () => {
 
 describe("Pi's package", () => {
 	it("leaves the supervision skills out, so only link.sh --pi brings them to Pi", async () => {
-		const home = mkdtempSync(join(tmpdir(), "nest-link-pi-"));
+		const home = mkdtempSync(join(tmpdir(), "weaver-link-pi-"));
 		dirs.push(home);
-		const settingsManager = SettingsManager.inMemory({ packages: [NEST] }, { projectTrusted: false });
+		const settingsManager = SettingsManager.inMemory({ packages: [WEAVER] }, { projectTrusted: false });
 		const resolved = await new DefaultPackageManager({ cwd: home, agentDir: join(home, "agent"), settingsManager }).resolve();
-		const names = resolved.skills.filter((skill) => skill.enabled && skill.path.startsWith(join(NEST, "skills"))).map((skill) => basename(dirname(skill.path)));
+		const names = resolved.skills.filter((skill) => skill.enabled && skill.path.startsWith(join(WEAVER, "skills"))).map((skill) => basename(dirname(skill.path)));
 		assert.deepEqual(names.sort(), ["best-practices", "grill-me", "testing-py", "testing-ts"]);
 	});
 });

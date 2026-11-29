@@ -1,5 +1,5 @@
 /**
- * The adapter's decision log, `~/.local/state/pecker-nest/cursor/log.jsonl`: one line per decision
+ * The adapter's decision log, `~/.local/state/weaver/cursor/log.jsonl`: one line per decision
  * with time, event, repository, decision, rule, and for the gate its result, repair round and the
  * number of weakened-test findings. Counts and paths only: never a command, prompt, file content,
  * check output or reason text.

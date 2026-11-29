@@ -1,5 +1,5 @@
 /**
- * Weakened-test check for the quality gate. A green check is nest's definition of done, and the
+ * Weakened-test check for the quality gate. A green check is weaver's definition of done, and the
  * cheapest way to a green check is to weaken what it checks. This looks at the diff between the
  * state at your prompt and now and reports, with file and line:
  *
@@ -107,7 +107,7 @@ function languageOf(path: string): Language {
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** Test files of the two languages nest works in: by name, or code inside a test directory. */
+/** Test files of the two languages weaver works in: by name, or code inside a test directory. */
 export function isTestFile(path: string): boolean {
 	const language = languageOf(path);
 	if (!language) return false;
@@ -411,7 +411,7 @@ export function snapshotTree(cwd: string): string | undefined {
 		return undefined;
 	}
 	if (!root) return undefined;
-	const scratch = mkdtempSync(join(tmpdir(), "nest-gate-tree-"));
+	const scratch = mkdtempSync(join(tmpdir(), "weaver-gate-tree-"));
 	const index = { GIT_INDEX_FILE: join(scratch, "index") };
 	try {
 		const current = git(root, ["rev-parse", "--git-path", "index"]).trim();

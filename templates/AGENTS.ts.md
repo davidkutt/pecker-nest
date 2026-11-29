@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- Template from pecker-nest/templates/AGENTS.ts.md. Fill in every TODO, then delete this comment. -->
+<!-- Template from weaver/templates/AGENTS.ts.md. Fill in every TODO, then delete this comment. -->
 
 ## Project
 

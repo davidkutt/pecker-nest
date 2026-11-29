@@ -1,6 +1,6 @@
 /**
  * scripts/doctor.sh against stub tools: `pi`, `node`, `pnpm`, `uv`, `docker`, `security` and `gh`
- * on PATH answer as the test says, HOME is a scratch directory with ~/dev/pecker-nest pointing at
+ * on PATH answer as the test says, HOME is a scratch directory with ~/dev/weaver pointing at
  * this checkout. Nothing here needs Pi, Docker, a Keychain, GitHub or a key. The `docker` stub
  * records its calls, so the tests can tell that Docker is not asked without `--docker`. `git` is
  * the real one behind a stub that records its calls; the notes checkouts of scripts/kb-sources.sh
@@ -16,12 +16,12 @@ import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import { FLASH, GLM, KIMI } from "../extensions/lib/router-logic.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DOCTOR = join(NEST, "scripts/doctor.sh");
-const HEAD = spawnSync("git", ["-C", NEST, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim();
-const PI_VERSION = JSON.parse(readFileSync(join(NEST, "package.json"), "utf-8")).devDependencies["@earendil-works/pi-coding-agent"] as string;
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DOCTOR = join(WEAVER, "scripts/doctor.sh");
+const HEAD = spawnSync("git", ["-C", WEAVER, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim();
+const PI_VERSION = JSON.parse(readFileSync(join(WEAVER, "package.json"), "utf-8")).devDependencies["@earendil-works/pi-coding-agent"] as string;
 const SECRET = "sk-or-interactive-secret";
-const KB_SOURCES = join(NEST, "scripts/kb-sources.sh");
+const KB_SOURCES = join(WEAVER, "scripts/kb-sources.sh");
 const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).stdout.trim();
 
 /** What \`pi mcp list --json\` prints for the knowledge base in a given state. */
@@ -102,7 +102,7 @@ if [[ -f "$file" ]]; then cat "$file"; else echo "[]"; fi
  * stubs stand in for. macOS ships /usr/bin/security, so with /usr/bin itself on PATH a test that
  * leaves the `security` stub out would reach the real Keychain instead of finding no Keychain.
  */
-const SYSTEM = mkdtempSync(join(tmpdir(), "nest-doctor-system-"));
+const SYSTEM = mkdtempSync(join(tmpdir(), "weaver-doctor-system-"));
 dirs.push(SYSTEM);
 for (const source of ["/usr/bin", "/bin"]) {
 	for (const name of readdirSync(source)) {
@@ -117,7 +117,7 @@ interface Options {
 	without?: string[];
 	/** Link the agent files into the scratch HOME first, as scripts/link.sh --claude does. */
 	linked?: boolean;
-	/** Put the repo at ~/dev/pecker-nest in the scratch HOME. */
+	/** Put the repo at ~/dev/weaver in the scratch HOME. */
 	atExpectedPath?: boolean;
 	/** Runs after the links, with the scratch HOME and the environment doctor gets. */
 	setup?: (home: string, env: Record<string, string>) => void;
@@ -127,7 +127,7 @@ interface Options {
 }
 
 function doctor(options: Options = {}) {
-	const dir = mkdtempSync(join(tmpdir(), "nest-doctor-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-doctor-"));
 	dirs.push(dir);
 	const bin = join(dir, "bin");
 	mkdirSync(bin);
@@ -160,9 +160,9 @@ function doctor(options: Options = {}) {
 	};
 	if (options.atExpectedPath !== false) {
 		mkdirSync(join(dir, "dev"));
-		symlinkSync(NEST, join(dir, "dev/pecker-nest"));
+		symlinkSync(WEAVER, join(dir, "dev/weaver"));
 		if (options.linked !== false) {
-			const link = spawnSync(join(NEST, "scripts/link.sh"), ["--claude"], { encoding: "utf-8", env: { PATH: env.PATH, HOME: dir } });
+			const link = spawnSync(join(WEAVER, "scripts/link.sh"), ["--claude"], { encoding: "utf-8", env: { PATH: env.PATH, HOME: dir } });
 			assert.equal(link.status, 0, link.stderr);
 		}
 	}
@@ -193,9 +193,9 @@ function doctor(options: Options = {}) {
 	};
 }
 
-/** A repository nest could work in: protection rules, gate and a filled-in AGENTS.md. */
+/** A repository weaver could work in: protection rules, gate and a filled-in AGENTS.md. */
 function targetRepo(files: Record<string, string>): string {
-	const dir = mkdtempSync(join(tmpdir(), "nest-doctor-target-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-doctor-target-"));
 	dirs.push(dir);
 	for (const [path, content] of Object.entries(files)) {
 		mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -215,7 +215,7 @@ describe("scripts/doctor.sh", () => {
 		for (const line of checks.filter((candidate) => !candidate.startsWith("PASS"))) assert.match(line, /Fix: /, "a line that is not a PASS ends with the fix");
 		assert.match(run.lines.at(-1)!, /^doctor: 0 failed, \d+ warning\(s\)$/);
 		for (const expected of [
-			"repo: pecker-nest is at",
+			"repo: weaver is at",
 			`pi: version ${PI_VERSION}, as in package.json`,
 			"node: version 22.18.0",
 			"pnpm: version 10.34.9",
@@ -224,22 +224,22 @@ describe("scripts/doctor.sh", () => {
 			"links: agent files and Claude Code skills are linked",
 			"credential: Pi is logged in to OpenRouter",
 			"credential: OPENROUTER_API_KEY is not exported",
-			"credential: Keychain item pecker-nest-container-key exists",
+			"credential: Keychain item weaver-container-key exists",
 			"knowledge base: kb answers at http://localhost:8000/mcp and Pi is signed in (4 tools)",
 			`model: openrouter/${FLASH} is in`,
 			`model: openrouter/${GLM} is in`,
 			`model: openrouter/${KIMI} is in`,
-			`image: pecker-nest-pi was built from HEAD (${HEAD.slice(0, 7)})`,
+			`image: weaver-pi was built from HEAD (${HEAD.slice(0, 7)})`,
 		]) {
 			assert.ok(run.line(expected).startsWith("PASS  "), expected);
 		}
 		assert.equal(run.stderr, "");
 	});
 
-	it("fails when the repo is not at ~/dev/pecker-nest", () => {
+	it("fails when the repo is not at ~/dev/weaver", () => {
 		const run = doctor({ atExpectedPath: false });
 		assert.equal(run.status, 1);
-		assert.match(run.line("repo: pecker-nest is at"), /^FAIL .*Fix: move it there, or ln -s /);
+		assert.match(run.line("repo: weaver is at"), /^FAIL .*Fix: move it there, or ln -s /);
 		assert.ok(run.line("links:").startsWith("FAIL  "), "link.sh refuses to check a clone elsewhere");
 	});
 
@@ -281,7 +281,7 @@ describe("scripts/doctor.sh", () => {
 		assert.equal(run.dockerCalls, "", "docker is not called at all");
 		for (const line of run.lines.slice(0, -1)) assert.match(line, /^(PASS|WARN|FAIL|SKIP) {2}\S/);
 		// A SKIP is neither a warning nor a failure in the summary. The two warnings: the Keychain item
-		// and the knowledge base's sources (this scratch HOME has no grove .env).
+		// and the knowledge base's sources (this scratch HOME has no granary .env).
 		assert.equal(run.count("WARN"), 2, run.stdout);
 		assert.ok(run.line("kb sources: not checked").startsWith("WARN  "));
 		assert.match(run.lines.at(-1)!, /^doctor: 0 failed, 2 warning\(s\)$/);
@@ -314,20 +314,20 @@ describe("scripts/doctor.sh", () => {
 
 	it("checks the Keychain item for existence only: a warning for the probe, a failure with --docker", () => {
 		const present = doctor();
-		assert.equal(present.securityCalls.trim(), "find-generic-password -a tester -s pecker-nest-container-key", "no -w: the key is not read");
-		assert.ok(present.line("credential: Keychain item pecker-nest-container-key exists").startsWith("PASS  "), "checked without --docker too");
+		assert.equal(present.securityCalls.trim(), "find-generic-password -a tester -s weaver-container-key", "no -w: the key is not read");
+		assert.ok(present.line("credential: Keychain item weaver-container-key exists").startsWith("PASS  "), "checked without --docker too");
 		// Without --docker only the live probe reads the item, and it also takes PROBE_OPENROUTER_API_KEY.
 		const forProbe = doctor({ env: { STUB_KEYCHAIN_ITEM: "0" } });
 		assert.equal(forProbe.status, 0, forProbe.stdout);
 		assert.match(
 			forProbe.line("credential: Keychain item"),
-			/^WARN .*is missing; the live probe \(scripts\/probe-openrouter\.ts\) reads it.*Fix: security add-generic-password -U -a "tester" -s pecker-nest-container-key -w$/,
+			/^WARN .*is missing; the live probe \(scripts\/probe-openrouter\.ts\) reads it.*Fix: security add-generic-password -U -a "tester" -s weaver-container-key -w$/,
 		);
 		const missing = doctor({ args: ["--docker"], env: { STUB_KEYCHAIN_ITEM: "0" } });
 		assert.equal(missing.status, 1);
 		assert.match(
 			missing.line("credential: Keychain item"),
-			/^FAIL .*is missing.*Fix: security add-generic-password -U -a "tester" -s pecker-nest-container-key -w$/,
+			/^FAIL .*is missing.*Fix: security add-generic-password -U -a "tester" -s weaver-container-key -w$/,
 		);
 		assert.doesNotMatch(missing.securityCalls, /-w/);
 		// No Keychain at all (Linux): a warning either way, with the variable that replaces it.
@@ -335,14 +335,14 @@ describe("scripts/doctor.sh", () => {
 		assert.match(doctor({ args: ["--docker"], without: ["security"] }).line("credential: no Keychain"), /^WARN .*Fix: set PI_RUN_OPENROUTER_API_KEY /);
 	});
 
-	it("never fails because of the knowledge base: a warning with the fix when grove is down, not signed in or switched off", () => {
+	it("never fails because of the knowledge base: a warning with the fix when granary is down, not signed in or switched off", () => {
 		const down = doctor({ env: { STUB_PI_MCP: mcpList("failed", { error: "fetch failed" }) } });
 		assert.equal(down.status, 0, down.stdout);
 		assert.match(
 			down.line("knowledge base:"),
-			/^WARN {2}knowledge base: kb does not answer at http:\/\/localhost:8000\/mcp \(grove is not running\); sessions work without it\. Fix: cd .*\/dev\/pecker-grove && pnpm stack:up && pnpm dev, then \/mcp reconnect kb /,
+			/^WARN {2}knowledge base: kb does not answer at http:\/\/localhost:8000\/mcp \(granary is not running\); sessions work without it\. Fix: cd .*\/dev\/granary && pnpm stack:up && pnpm dev, then \/mcp reconnect kb /,
 		);
-		assert.match(doctor({ env: { STUB_PI_MCP: mcpList("failed"), GROVE_DIR: "/somewhere/grove" } }).line("knowledge base:"), /Fix: cd \/somewhere\/grove && pnpm stack:up /);
+		assert.match(doctor({ env: { STUB_PI_MCP: mcpList("failed"), GRANARY_DIR: "/somewhere/granary" } }).line("knowledge base:"), /Fix: cd \/somewhere\/granary && pnpm stack:up /);
 
 		const signedOut = doctor({ env: { STUB_PI_MCP: mcpList("needs-auth") } });
 		assert.equal(signedOut.status, 0, signedOut.stdout);
@@ -380,10 +380,10 @@ describe("scripts/doctor.sh", () => {
 
 	it("fails for a missing, unlabelled, outdated or dirty image", () => {
 		const cases: [string, RegExp][] = [
-			["", /^FAIL {2}image: pecker-nest-pi does not exist\. Fix: .*build-image\.sh$/],
-			["|", /^FAIL {2}image: pecker-nest-pi has no nest\.commit label.*build-image\.sh$/],
-			["0123456789abcdef0123456789abcdef01234567|0", new RegExp(`^FAIL {2}image: pecker-nest-pi was built from 0123456, the repo is at ${HEAD.slice(0, 7)}\\. Fix: .*build-image\\.sh$`)],
-			[`${HEAD}|1`, /^FAIL {2}image: pecker-nest-pi was built with uncommitted changes.*build-image\.sh$/],
+			["", /^FAIL {2}image: weaver-pi does not exist\. Fix: .*build-image\.sh$/],
+			["|", /^FAIL {2}image: weaver-pi has no weaver\.commit label.*build-image\.sh$/],
+			["0123456789abcdef0123456789abcdef01234567|0", new RegExp(`^FAIL {2}image: weaver-pi was built from 0123456, the repo is at ${HEAD.slice(0, 7)}\\. Fix: .*build-image\\.sh$`)],
+			[`${HEAD}|1`, /^FAIL {2}image: weaver-pi was built with uncommitted changes.*build-image\.sh$/],
 		];
 		for (const [labels, expected] of cases) {
 			const run = doctor({ args: ["--docker"], env: { STUB_IMAGE_LABELS: labels } });
@@ -440,14 +440,14 @@ describe("scripts/doctor.sh", () => {
 describe("scripts/doctor.sh --cursor", () => {
 	/** link.sh --cursor in the scratch HOME, with the stub `node` that runs the real one. */
 	function installCursor(home: string, env: Record<string, string>) {
-		const link = spawnSync(join(NEST, "scripts/link.sh"), ["--cursor"], { encoding: "utf-8", env: { ...env, HOME: home } });
+		const link = spawnSync(join(WEAVER, "scripts/link.sh"), ["--cursor"], { encoding: "utf-8", env: { ...env, HOME: home } });
 		assert.equal(link.status, 0, link.stdout + link.stderr);
 	}
 	function trusted(home: string, ...roots: string[]) {
-		mkdirSync(join(home, ".config/pecker-nest"), { recursive: true });
-		writeFileSync(join(home, ".config/pecker-nest/cursor-trusted"), roots.map((root) => `${root}\n`).join(""));
+		mkdirSync(join(home, ".config/weaver"), { recursive: true });
+		writeFileSync(join(home, ".config/weaver/cursor-trusted"), roots.map((root) => `${root}\n`).join(""));
 	}
-	const recordNode = (home: string, path: string) => writeFileSync(join(home, ".config/pecker-nest/cursor-node"), `${path}\n`);
+	const recordNode = (home: string, path: string) => writeFileSync(join(home, ".config/weaver/cursor-node"), `${path}\n`);
 
 	it("passes when the adapter is installed, its Node starts and a repository is trusted", () => {
 		const repo = targetRepo({ ".pi/gate.json": '{"command":"x"}' });
@@ -457,7 +457,7 @@ describe("scripts/doctor.sh --cursor", () => {
 		assert.match(run.line("cursor: the hooks start Node"), new RegExp(`^PASS {2}cursor: the hooks start Node ${process.versions.node.replaceAll(".", "\\.")} at /`));
 		assert.ok(run.line("cursor: 1 repository trusted").startsWith("PASS  "));
 		// link.sh --claude also put the supervision skills into ~/.claude/skills, which Cursor reads too.
-		assert.match(run.line("are visible to Cursor through"), /^WARN {2}cursor: nest-supervise, nest-handoff and nest-review are visible to Cursor through .*\.claude\/skills\/ .*Fix: /);
+		assert.match(run.line("are visible to Cursor through"), /^WARN {2}cursor: weaver-supervise, weaver-handoff and weaver-review are visible to Cursor through .*\.claude\/skills\/ .*Fix: /);
 	});
 
 	it("fails without the adapter, and says that Cursor then blocks everything", () => {
@@ -563,10 +563,10 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		return { dir, seed, remote, origin };
 	}
 
-	/** grove's .env at the default place, ~/dev/pecker-grove/.env. */
-	function groveEnv(home: string, lines: string[]) {
-		mkdirSync(join(home, "dev/pecker-grove"), { recursive: true });
-		writeFileSync(join(home, "dev/pecker-grove/.env"), `${lines.join("\n")}\n`);
+	/** granary's .env at the default place, ~/dev/granary/.env. */
+	function granaryEnv(home: string, lines: string[]) {
+		mkdirSync(join(home, "dev/granary"), { recursive: true });
+		writeFileSync(join(home, "dev/granary/.env"), `${lines.join("\n")}\n`);
 	}
 
 	/** kb-sources.sh with the same stubs and scratch HOME as doctor.sh. */
@@ -581,7 +581,7 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 	function single(change: (notes: ReturnType<typeof notesCheckout>, home: string) => void = () => {}) {
 		return (home: string) => {
 			const notes = notesCheckout(join(home, "notes"));
-			groveEnv(home, [`NOTES_DIR=${notes.dir}`]);
+			granaryEnv(home, [`NOTES_DIR=${notes.dir}`]);
 			change(notes, home);
 		};
 	}
@@ -715,34 +715,34 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		const signedOut = doctor({ env: { STUB_GH_AUTH: "0" }, setup: single() });
 		assert.equal(signedOut.status, 0, signedOut.stdout);
 		assert.match(signedOut.line("kb sources:"), /: pull requests not checked, gh pr list failed \(not signed in, offline, or no access\)\. Fix: gh auth status shows why; gh auth login if signed out$/);
-		const notGitHub = doctor({ setup: (home) => (notesCheckout(join(home, "notes"), "https://git.example.com/notes"), groveEnv(home, [`NOTES_DIR=${join(home, "notes")}`])) });
+		const notGitHub = doctor({ setup: (home) => (notesCheckout(join(home, "notes"), "https://git.example.com/notes"), granaryEnv(home, [`NOTES_DIR=${join(home, "notes")}`])) });
 		assert.match(notGitHub.line("kb sources:"), /: pull requests not checked, origin is not a GitHub repository\. Fix: nothing, if the notes live outside GitHub$/);
 		assert.equal(notGitHub.ghCalls, "");
 	});
 
-	it("is not checked without grove's .env or without NOTES_DIR, and follows GROVE_DIR", () => {
+	it("is not checked without granary's .env or without NOTES_DIR, and follows GRANARY_DIR", () => {
 		const none = doctor();
 		assert.equal(none.status, 0, none.stdout);
-		assert.match(none.line("kb sources:"), /^WARN {2}kb sources: not checked, there is no \/\S+\/dev\/pecker-grove\/\.env\. Fix: if grove lives elsewhere, name it in GROVE_DIR; /);
+		assert.match(none.line("kb sources:"), /^WARN {2}kb sources: not checked, there is no \/\S+\/dev\/granary\/\.env\. Fix: if granary lives elsewhere, name it in GRANARY_DIR; /);
 		assert.equal(none.gitCalls.includes("ls-remote"), false);
 
-		const noDir = doctor({ setup: (home) => groveEnv(home, ["NOTES_SOURCES=", "OTHER=1"]) });
+		const noDir = doctor({ setup: (home) => granaryEnv(home, ["NOTES_SOURCES=", "OTHER=1"]) });
 		assert.equal(noDir.status, 0, noDir.stdout);
 		assert.match(noDir.line("kb sources:"), /^WARN {2}kb sources: not checked, \/\S+\/\.env sets no NOTES_DIR\. Fix: set NOTES_DIR in /);
 
 		const elsewhere = doctor({
-			env: { GROVE_DIR: "/somewhere/else" },
+			env: { GRANARY_DIR: "/somewhere/else" },
 			setup: (home, env) => {
-				const grove = join(home, "code/grove");
-				mkdirSync(grove, { recursive: true });
+				const granary = join(home, "code/granary");
+				mkdirSync(granary, { recursive: true });
 				notesCheckout(join(home, "notes"));
-				writeFileSync(join(grove, ".env"), `NOTES_DIR=${join(home, "notes")}\n`);
-				env.GROVE_DIR = grove;
+				writeFileSync(join(granary, ".env"), `NOTES_DIR=${join(home, "notes")}\n`);
+				env.GRANARY_DIR = granary;
 			},
 		});
 		assert.ok(elsewhere.line("kb sources: notes:").startsWith("PASS  "), elsewhere.stdout);
 
-		const missing = doctor({ setup: (home) => groveEnv(home, [`NOTES_DIR=${join(home, "nowhere")}`]) });
+		const missing = doctor({ setup: (home) => granaryEnv(home, [`NOTES_DIR=${join(home, "nowhere")}`]) });
 		assert.match(missing.line("kb sources: notes:"), /^WARN {2}kb sources: notes: \/\S+\/nowhere: not checked, the folder does not exist\. Fix: clone the notes repository there, /);
 		assert.equal(kbSources().status, 0);
 	});
@@ -752,13 +752,13 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 			setup: (home) => {
 				notesCheckout(join(home, "notes/team-notes"));
 				mkdirSync(join(home, "notes/loose"), { recursive: true });
-				groveEnv(home, [`NOTES_DIR='${join(home, "notes")}/'`, 'NOTES_SOURCES="team=team-notes, loose=loose"']);
+				granaryEnv(home, [`NOTES_DIR='${join(home, "notes")}/'`, 'NOTES_SOURCES="team=team-notes, loose=loose"']);
 			},
 		});
 		assert.equal(run.status, 0, run.stdout);
 		assert.match(run.line("kb sources: team:"), /^PASS {2}kb sources: team: \/\S+\/notes\/team-notes \(main at /);
 		assert.match(run.line("kb sources: loose:"), /^WARN {2}kb sources: loose: \/\S+\/notes\/loose: not checked, the folder is not a git checkout\. Fix: /);
-		const human = kbSources({ setup: (home) => (notesCheckout(join(home, "n/a")), groveEnv(home, [`NOTES_DIR=${join(home, "n")}`, "NOTES_SOURCES=one=a,two=b"])) });
+		const human = kbSources({ setup: (home) => (notesCheckout(join(home, "n/a")), granaryEnv(home, [`NOTES_DIR=${join(home, "n")}`, "NOTES_SOURCES=one=a,two=b"])) });
 		assert.deepEqual(
 			human.lines.map((line) => line.split(":")[0]),
 			["ok    one", "warn  two"],
@@ -766,11 +766,11 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		);
 	});
 
-	it("prints no value of grove's .env other than NOTES_DIR and NOTES_SOURCES, never sources it, and never prints the origin URL", () => {
+	it("prints no value of granary's .env other than NOTES_DIR and NOTES_SOURCES, never sources it, and never prints the origin URL", () => {
 		const setup = (home: string) => {
 			const notes = notesCheckout(join(home, "notes/main-notes"), "https://x-access-token:canary-origin-token@github.com/acme/notes.git");
 			// The last line of a key wins, so the look-alikes come after the real lines.
-			groveEnv(home, [
+			granaryEnv(home, [
 				"OPENROUTER_API_KEY=canary-openrouter-1234",
 				'KEYCLOAK_ADMIN_PASSWORD="canary-keycloak"',
 				`export NOTES_DIR=${join(home, "notes")}   # where the notes live`,
@@ -832,7 +832,7 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 				mkdirSync(join(home, "gh-prs"));
 				writeFileSync(join(home, "gh-prs/acme_notes.json"), JSON.stringify([{ number: 3, title: "Weekly", headRefName: "notes/weekly" }]));
 				writeFileSync(join(notes.dir, "todo.md"), "x\n");
-				groveEnv(home, [`NOTES_DIR=${join(home, "notes")}`, "NOTES_SOURCES=work=work,gone=gone"]);
+				granaryEnv(home, [`NOTES_DIR=${join(home, "notes")}`, "NOTES_SOURCES=work=work,gone=gone"]);
 			},
 		});
 		const home = run.dir;
@@ -840,8 +840,8 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		const head = git(dir, "rev-parse", "HEAD");
 		assert.deepEqual(report, {
 			version: 1,
-			groveDir: join(home, "dev/pecker-grove"),
-			envFile: join(home, "dev/pecker-grove/.env"),
+			granaryDir: join(home, "dev/granary"),
+			envFile: join(home, "dev/granary/.env"),
 			env: "found",
 			notesDir: join(home, "notes"),
 			status: "ok",
@@ -882,21 +882,21 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 					pullRequests: { checked: false, open: [], reason: null },
 					status: "warn",
 					problems: ["not checked, the folder does not exist"],
-					fixes: [`clone the notes repository there, or correct NOTES_DIR or NOTES_SOURCES in ${join(home, "dev/pecker-grove/.env")}`],
+					fixes: [`clone the notes repository there, or correct NOTES_DIR or NOTES_SOURCES in ${join(home, "dev/granary/.env")}`],
 				},
 			],
 		});
 		const empty = kbJson().report;
-		assert.deepEqual(Object.keys(empty), ["version", "groveDir", "envFile", "env", "notesDir", "status", "problems", "fixes", "sources"]);
+		assert.deepEqual(Object.keys(empty), ["version", "granaryDir", "envFile", "env", "notesDir", "status", "problems", "fixes", "sources"]);
 		assert.equal(empty.env, "missing");
 		assert.equal(empty.status, "warn");
 		assert.deepEqual(empty.sources, []);
 	});
 
-	it("is what /kb-status runs, next to grove's index_status, and that prompt changes nothing", () => {
-		const prompt = readFileSync(join(NEST, "prompts/kb-status.md"), "utf-8");
+	it("is what /kb-status runs, next to granary's index_status, and that prompt changes nothing", () => {
+		const prompt = readFileSync(join(WEAVER, "prompts/kb-status.md"), "utf-8");
 		assert.match(prompt, /^---\ndescription: .+\n---\n/);
-		assert.ok(prompt.includes("`~/dev/pecker-nest/scripts/kb-sources.sh --json`"));
+		assert.ok(prompt.includes("`~/dev/weaver/scripts/kb-sources.sh --json`"));
 		assert.ok(prompt.includes("`mcp__kb__index_status`"));
 		assert.match(prompt, /do not merge, pull, fetch, switch, commit, sync or edit anything/);
 		assert.match(prompt, /report the host side only and say so/);

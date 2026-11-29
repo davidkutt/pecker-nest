@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Shows which state of David's notes the knowledge base (pecker-grove) should be indexing: per notes
-# folder grove syncs from, the checkout's branch and commit, the remote's default branch and its
-# commit, uncommitted notes and open pull requests. What grove has indexed is grove's MCP tool
+# Shows which state of David's notes the knowledge base (granary) should be indexing: per notes
+# folder granary syncs from, the checkout's branch and commit, the remote's default branch and its
+# commit, uncommitted notes and open pull requests. What granary has indexed is granary's MCP tool
 # `index_status`; /kb-status puts both side by side.
 #
 #   scripts/kb-sources.sh           one line per label, for people
 #   scripts/kb-sources.sh --json    the same as JSON (doctor.sh and /kb-status read it)
 #
-# The folders come from ${GROVE_DIR:-~/dev/pecker-grove}/.env. Of that file only the lines NOTES_DIR=
+# The folders come from ${GRANARY_DIR:-~/dev/granary}/.env. Of that file only the lines NOTES_DIR=
 # and NOTES_SOURCES= are read: it is never sourced, and no other key is printed or kept, because the
-# file holds secrets. Labels are grove's: without NOTES_SOURCES the label `notes` for NOTES_DIR, else
+# file holds secrets. Labels are granary's: without NOTES_SOURCES the label `notes` for NOTES_DIR, else
 # one label per `label=folder` pair (comma-separated), the folder inside NOTES_DIR.
 #
 # It changes nothing in a checkout: no fetch, pull, switch or commit; `git status` runs without
@@ -37,9 +37,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-grove_dir="${GROVE_DIR:-$HOME/dev/pecker-grove}"
-grove_dir="${grove_dir%/}"
-env_file="$grove_dir/.env"
+granary_dir="${GRANARY_DIR:-$HOME/dev/granary}"
+granary_dir="${granary_dir%/}"
+env_file="$granary_dir/.env"
 timeout="${KB_SOURCES_TIMEOUT:-10}"
 [[ "$timeout" =~ ^[0-9]+$ && "$timeout" -gt 0 ]] || timeout=10
 
@@ -68,7 +68,7 @@ limited() {
   wait "$pid"
 }
 
-# env_value KEY: the value of KEY= in grove's .env (last one wins), quotes and a trailing comment
+# env_value KEY: the value of KEY= in granary's .env (last one wins), quotes and a trailing comment
 # stripped. grep hands over only the lines of that key.
 env_value() {
   local line value
@@ -95,14 +95,14 @@ env_value() {
   printf '%s' "$value"
 }
 
-# A path from grove's .env: ~/ is the home directory, a relative path lies in grove's directory.
+# A path from granary's .env: ~/ is the home directory, a relative path lies in granary's directory.
 resolve_path() {
   local path="$1"
   case "$path" in
     "~") path="$HOME" ;;
     "~/"*) path="$HOME/${path#\~/}" ;;
     /*) ;;
-    *) path="$grove_dir/$path" ;;
+    *) path="$granary_dir/$path" ;;
   esac
   while [[ "$path" == */ && "$path" != / ]]; do path="${path%/}"; done
   printf '%s' "$path"
@@ -168,7 +168,7 @@ github_repo() {
   if [[ "$host" == github.com ]]; then printf '%s' "$path"; else printf '%s/%s' "$host" "$path"; fi
 }
 
-# ------------------------------------------------------------------ the sources from grove's .env
+# ------------------------------------------------------------------ the sources from granary's .env
 
 top_problem=""
 top_fix=""
@@ -178,7 +178,7 @@ dirs=()
 
 if [[ ! -f "$env_file" ]]; then
   top_problem="not checked, there is no $env_file"
-  top_fix="if grove lives elsewhere, name it in GROVE_DIR; else create grove's .env with NOTES_DIR (grove's docs/setup/startup.md)"
+  top_fix="if granary lives elsewhere, name it in GRANARY_DIR; else create granary's .env with NOTES_DIR (granary's docs/setup/startup.md)"
 elif [[ ! -r "$env_file" ]]; then
   top_problem="not checked, $env_file is not readable"
   top_fix="chmod u+r $env_file"
@@ -187,7 +187,7 @@ else
   raw_sources="$(env_value NOTES_SOURCES)"
   if [[ -z "$raw_dir" ]]; then
     top_problem="not checked, $env_file sets no NOTES_DIR"
-    top_fix="set NOTES_DIR in $env_file to the folder grove syncs notes from"
+    top_fix="set NOTES_DIR in $env_file to the folder granary syncs notes from"
   else
     notes_dir="$(resolve_path "$raw_dir")"
     if [[ -z "$raw_sources" ]]; then
@@ -251,7 +251,7 @@ check_source() {
   s_head="$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null)"
   s_commit="$(git -C "$dir" rev-parse -q --short HEAD 2>/dev/null)"
 
-  # Notes in the working tree but in no commit: grove indexes them anyway.
+  # Notes in the working tree but in no commit: granary indexes them anyway.
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     line="${line:3}"
@@ -407,8 +407,8 @@ check_source() {
 # ------------------------------------------------------------------ output
 
 if [[ "$json" == 1 ]]; then
-  printf '{"version":1,"groveDir":%s,"envFile":%s,"env":%s,"notesDir":%s,' \
-    "$(json_str "$grove_dir")" "$(json_str "$env_file")" "$(json_str "$([[ -f "$env_file" ]] && echo found || echo missing)")" "$(json_or_null "$notes_dir")"
+  printf '{"version":1,"granaryDir":%s,"envFile":%s,"env":%s,"notesDir":%s,' \
+    "$(json_str "$granary_dir")" "$(json_str "$env_file")" "$(json_str "$([[ -f "$env_file" ]] && echo found || echo missing)")" "$(json_or_null "$notes_dir")"
   if [[ -n "$top_problem" ]]; then
     printf '"status":"warn","problems":%s,"fixes":%s,"sources":[]}\n' "$(json_list "$top_problem")" "$(json_list "$top_fix")"
     exit 0

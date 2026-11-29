@@ -1,5 +1,5 @@
 /**
- * Facts for the field notes of supervised sessions (skills/nest-supervise, nest-handoff),
+ * Facts for the field notes of supervised sessions (skills/weaver-supervise, weaver-handoff),
  * read from the repository instead of typed by hand. A before-and-after comparison of two sessions
  * is only valid when the note says exactly which configuration ran.
  *
@@ -9,7 +9,7 @@
  *   … --json                                          # machine-readable
  *   … --notes <dir>                                   # another notes folder than field-notes/
  *
- * `config` reads the pecker-nest commit, whether the checkout has uncommitted changes, the Pi
+ * `config` reads the weaver commit, whether the checkout has uncommitted changes, the Pi
  * version, the thinking level per router tier and the default strong model
  * (extensions/lib/router-logic.ts), and model and thinking level per subagent role
  * (agent/agents/*.md). `open` exits with 1 when the repository has no open note. Nothing is
@@ -22,7 +22,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_STRONG, FLASH, levelFor, PROVIDER, STRONG_MODELS } from "../extensions/lib/router-logic.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // ---------------------------------------------------------------- config under test
 
@@ -34,7 +34,7 @@ export interface Role {
 }
 
 export interface ConfigUnderTest {
-	/** Short commit of the pecker-nest checkout. */
+	/** Short commit of the weaver checkout. */
 	commit: string;
 	/** The checkout has uncommitted changes: what ran is not exactly this commit. */
 	dirty: boolean;
@@ -75,8 +75,8 @@ function run(command: string, args: string[], cwd?: string): string | undefined 
 	}
 }
 
-export function readConfig(nestDir = NEST, piVersion = run("pi", ["--version"])?.split("\n").at(-1)): ConfigUnderTest {
-	const agents = join(nestDir, "agent/agents");
+export function readConfig(weaverDir = WEAVER, piVersion = run("pi", ["--version"])?.split("\n").at(-1)): ConfigUnderTest {
+	const agents = join(weaverDir, "agent/agents");
 	const roles = existsSync(agents)
 		? readdirSync(agents)
 				.filter((file) => file.endsWith(".md"))
@@ -84,8 +84,8 @@ export function readConfig(nestDir = NEST, piVersion = run("pi", ["--version"])?
 				.flatMap((file) => parseRole(readFileSync(join(agents, file), "utf-8")) ?? [])
 		: [];
 	return {
-		commit: run("git", ["-C", nestDir, "rev-parse", "--short", "HEAD"]) ?? "unknown",
-		dirty: Boolean(run("git", ["-C", nestDir, "status", "--porcelain"])),
+		commit: run("git", ["-C", weaverDir, "rev-parse", "--short", "HEAD"]) ?? "unknown",
+		dirty: Boolean(run("git", ["-C", weaverDir, "status", "--porcelain"])),
 		piVersion: piVersion || "unknown",
 		flashLevel: levelFor("flash", "default"),
 		strongLevel: levelFor("strong", "gate"),
@@ -98,7 +98,7 @@ export function readConfig(nestDir = NEST, piVersion = run("pi", ["--version"])?
 export function renderConfig(config: ConfigUnderTest): string {
 	const roles = config.roles.map((role) => `${role.name} ${modelName(role.model)} ${role.thinking}`).join(", ");
 	return [
-		`pecker-nest ${config.commit}${config.dirty ? " with uncommitted changes" : ""}, Pi ${config.piVersion}`,
+		`weaver ${config.commit}${config.dirty ? " with uncommitted changes" : ""}, Pi ${config.piVersion}`,
 		`router/escalate: Flash ${config.flashLevel}, strong model ${config.strong} ${config.strongLevel}`,
 		`roles: ${roles || "none found"}`,
 	].join("; ");
@@ -148,10 +148,10 @@ export function isOpen(note: string): boolean {
 	return !/\b[0-9a-f]{7,40}\b/.test(end);
 }
 
-/** The pecker-nest commit a note records in its Session section. */
-export function nestCommitOf(note: string): string | undefined {
+/** The weaver commit a note records in its Session section. */
+export function weaverCommitOf(note: string): string | undefined {
 	const line = sessionField(note, /config under test|setup/i) ?? "";
-	return /pecker-nest\s+`?([0-9a-f]{7,40})\b/.exec(line)?.[1];
+	return /weaver\s+`?([0-9a-f]{7,40})\b/.exec(line)?.[1];
 }
 
 /** The repository's open note: the newest one without an end HEAD. */
@@ -171,7 +171,7 @@ export interface Comparison {
 export function compareWithPrevious(notesDir: string, repo: string, commit: string, skip?: string): Comparison {
 	const previous = notesFor(notesDir, repo).find((file) => !skip || resolve(file) !== resolve(skip));
 	if (!previous) return {};
-	const previousCommit = nestCommitOf(readFileSync(previous, "utf-8"));
+	const previousCommit = weaverCommitOf(readFileSync(previous, "utf-8"));
 	if (!previousCommit) return { previous };
 	const length = Math.min(previousCommit.length, commit.length);
 	return { previous, previousCommit, differs: previousCommit.slice(0, length) !== commit.slice(0, length) };
@@ -180,10 +180,10 @@ export function compareWithPrevious(notesDir: string, repo: string, commit: stri
 export function renderComparison(comparison: Comparison): string {
 	if (!comparison.previous) return "no previous note for this repository: nothing to compare with";
 	const name = basename(comparison.previous);
-	if (!comparison.previousCommit) return `the previous note (${name}) records no pecker-nest commit: nothing to compare with`;
+	if (!comparison.previousCommit) return `the previous note (${name}) records no weaver commit: nothing to compare with`;
 	return comparison.differs
-		? `pecker-nest commit differs from the previous note (${name}: ${comparison.previousCommit})`
-		: `same pecker-nest commit as the previous note (${name})`;
+		? `weaver commit differs from the previous note (${name}: ${comparison.previousCommit})`
+		: `same weaver commit as the previous note (${name})`;
 }
 
 // ---------------------------------------------------------------- CLI
@@ -191,7 +191,7 @@ export function renderComparison(comparison: Comparison): string {
 function main(argv: string[]): number {
 	const [command, ...rest] = argv;
 	let repo: string | undefined;
-	let notesDir = join(NEST, "field-notes");
+	let notesDir = join(WEAVER, "field-notes");
 	let skip: string | undefined;
 	let json = false;
 	for (let index = 0; index < rest.length; index++) {

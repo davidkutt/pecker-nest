@@ -6,7 +6,7 @@
  * Pi stores OpenRouter's generation ID on the assistant message (`responseId`) but not the
  * provider. OpenRouter names the provider in every stream chunk, and Pi hands extensions the raw
  * chunks (`provider_stream_event`), so the provider is taken there and written as a
- * `nest-provider` session entry at the end of the turn. No request, no key, no cost: the report
+ * `weaver-provider` session entry at the end of the turn. No request, no key, no cost: the report
  * stays offline. A request that fails before a stream starts has no entry; the report then reads
  * the provider from the error body, where OpenRouter names one, and shows "–" otherwise.
  *

@@ -1,18 +1,19 @@
-# pecker-nest
+# weaver
 
-Versioned [Pi](https://pi.dev) configuration for nest: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.3 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
+weaver is a versioned [Pi](https://pi.dev) configuration: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.3 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
 
 The plan this implements is "Pi V1 – Konfigurationsplan" (28.10.2026) with the update "GLM 5.3 & DeepSeek über OpenRouter" (30.10.2026), strategy A from the planning chat (07.11.2026), the optional Kimi K3.1 Pro stand-in (08.11.2026) and the setup hardening of 10.11.2026. In that plan this repo is called `pi-config`.
 
 - **Start here, from zero:** [docs/SETUP.md](docs/SETUP.md)
 - **Acceptance tests, milestones, dogfooding:** [docs/RUNBOOK.md](docs/RUNBOOK.md)
-- **How to work with nest, DOs and DON'Ts:** [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md)
+- **How to work with weaver, DOs and DON'Ts:** [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md)
 - **Deviations from the plan and findings:** [docs/v1-notes.md](docs/v1-notes.md)
+- **Renamed from pecker-nest on 29.11.2026, what to change on the Mac:** [docs/renaming.md](docs/renaming.md)
 
 ## Layout
 
 ```text
-pecker-nest/                  must live at ~/dev/pecker-nest
+weaver/                  must live at ~/dev/weaver
 ├── package.json              Pi package: extensions, skills, prompts; pi-subagents agent dir
 ├── AGENTS.md                 rules for every agent working on this repo; CLAUDE.md only points here
 ├── extensions/
@@ -39,24 +40,24 @@ pecker-nest/                  must live at ~/dev/pecker-nest
 │       └── bird-meter.ts     the meter: compaction point as Pi computes it, trunk gauge, notes, cost sum,
 │                             /meter texts
 ├── skills/                   testing-ts, testing-py, best-practices (knowledge base), grill-me (manual);
-│                             nest-supervise, nest-handoff for the supervising agent, nest-review for a
-│                             review per pull request: Pi's package leaves them out ("!skills/nest-*"),
+│                             weaver-supervise, weaver-handoff for the supervising agent, weaver-review for a
+│                             review per pull request: Pi's package leaves them out ("!skills/weaver-*"),
 │                             scripts/link.sh links them per tool
-├── prompts/                  /plan, /implement <step>, /review, /kb-status (what grove indexed next to the
+├── prompts/                  /plan, /implement <step>, /review, /kb-status (what granary indexed next to the
 │                             notes checkouts)
 ├── agent/                    linked into ~/.pi/agent by scripts/link.sh
 │   ├── settings.json         models, tools, compaction, packages (pinned pi-subagents), subagent defaults
 │   ├── models.json           OpenRouter provider routing: ZDR only, no data collection; Kimi K3.1 Pro
 │   │                         gets reasoning_content on replayed assistant messages
 │   ├── APPEND_SYSTEM.md      global working principles
-│   ├── mcp.json              MCP servers: kb, the knowledge base (pecker-grove on localhost; Pi signs in
+│   ├── mcp.json              MCP servers: kb, the knowledge base (granary on localhost; Pi signs in
 │   │                         through OAuth, no token in the file); the search and index_status are
 │   │                         declared directly
 │   ├── agents/               scout + worker (DeepSeek V4.1 Flash), planner + reviewer (GLM 5.3, max)
 │   └── prompts/              review-chain and its four steps
-├── claude/skills/            symlinks to skills/nest-*, so links made before the move keep working;
+├── claude/skills/            symlinks to skills/weaver-*, so links made before the move keep working;
 │                             goes with the Claude Code exit (06.12.2026)
-├── cursor/                   Cursor adapter: nest's safety rules and quality gate as Cursor hooks
+├── cursor/                   Cursor adapter: weaver's safety rules and quality gate as Cursor hooks
 │   ├── hooks.json            user-level hooks, installed as ~/.cursor/hooks.json by link.sh --cursor
 │   ├── hooks/                one thin entry script per hook event
 │   ├── lib/                  Cursor payload -> extensions/lib/ -> Cursor answer; trust list, log, turn state
@@ -70,7 +71,7 @@ pecker-nest/                  must live at ~/dev/pecker-nest
 │                             image), task.sh
 ├── scripts/
 │   ├── link.sh               links agent/ into Pi's agent directory; --claude, --cursor, --pi also link the
-│   │                         supervision skills into that tool's skills directory (nest-review not for
+│   │                         supervision skills into that tool's skills directory (weaver-review not for
 │   │                         Pi); --cursor also installs
 │   │                         the Cursor adapter; --cursor-capture / --cursor-capture-off install and
 │   │                         remove Cursor's capture hook
@@ -78,9 +79,9 @@ pecker-nest/                  must live at ~/dev/pecker-nest
 │   ├── doctor.sh             is this machine ready? one PASS/WARN/FAIL line per check, with the fix;
 │   │                         --docker adds the daemon and image checks for headless runs, --cursor the
 │   │                         Cursor adapter; the knowledge base and its sources only ever warn
-│   ├── kb-sources.sh         per notes folder grove syncs from: branch, the remote's default branch
+│   ├── kb-sources.sh         per notes folder granary syncs from: branch, the remote's default branch
 │   │                         (git ls-remote), uncommitted notes, open pull requests; --json for doctor.sh
-│   │                         and /kb-status; reads only NOTES_DIR and NOTES_SOURCES from grove's .env
+│   │                         and /kb-status; reads only NOTES_DIR and NOTES_SOURCES from granary's .env
 │   ├── build-image.sh        builds the Docker image, labelled with the commit it contains
 │   ├── probe-openrouter.ts   live probe of the three models (a few cents, run by hand): endpoints under
 │   │                         the routing block, tool loop, cross-model replay, GLM preserved thinking
@@ -89,7 +90,7 @@ pecker-nest/                  must live at ~/dev/pecker-nest
 │   ├── session-report.ts     cost, models, switches per reason and strong model and what became of
 │   │                         them, request-time fallbacks, errors per upstream provider, failed
 │   │                         edits, loops, gates from Pi's session logs (offline)
-│   ├── nest-review.ts        for nest-review: collect (the pull request, its window, the Pi sessions in
+│   ├── weaver-review.ts        for weaver-review: collect (the pull request, its window, the Pi sessions in
 │   │                         it, the Cursor adapter's records, CI, the configuration under test) and
 │   │                         patterns (problem tags per lever across the saved reviews)
 │   └── container-config.ts   image build: host-only MCP servers (the knowledge base) and their subagent tools off
@@ -99,42 +100,42 @@ pecker-nest/                  must live at ~/dev/pecker-nest
 ## Quick start
 
 ```bash
-git clone -b main https://github.com/davidkutt/pecker-nest ~/dev/pecker-nest
-~/dev/pecker-nest/scripts/link.sh --claude
+git clone -b main https://github.com/davidkutt/weaver-coding-agent ~/dev/weaver
+~/dev/weaver/scripts/link.sh --claude
 pi            # first start installs pi-subagents@0.87.0; then /login openrouter
-pi list       # ~/dev/pecker-nest and npm:pi-subagents@0.87.0
-~/dev/pecker-nest/scripts/doctor.sh   # tools, links, login, models; --docker adds daemon and image
+pi list       # ~/dev/weaver and npm:pi-subagents@0.87.0
+~/dev/weaver/scripts/doctor.sh   # tools, links, login, models; --docker adds daemon and image
 ```
 
-In a session: `/plan <task>`, `/implement <step>`, `/review`, `/hard` and `/flash`, `/strong glm|kimi`, `/rewind`, `/gate`, `/skill:grill-me <idea>`, `/kb-status`. After a session: `node ~/dev/pecker-nest/scripts/session-report.ts --cwd <repo>`.
+In a session: `/plan <task>`, `/implement <step>`, `/review`, `/hard` and `/flash`, `/strong glm|kimi`, `/rewind`, `/gate`, `/skill:grill-me <idea>`, `/kb-status`. After a session: `node ~/dev/weaver/scripts/session-report.ts --cwd <repo>`.
 
 ## Supervision and review skills in Claude Code, Cursor and Pi
 
-`nest-supervise` and `nest-handoff` (one session, for the planning chat) and `nest-review` (one pull request, for the setup around the agent) live in `skills/` (field-notes/README.md). `scripts/link.sh` links them into each tool you name, combinable and safe to repeat; Pi gets no `nest-review`, because there nest's own models would grade nest's work. It never moves or replaces anything in a skills directory that is not its own link; that shows as `foreign` and exit code 1.
+`weaver-supervise` and `weaver-handoff` (one session, for the planning chat) and `weaver-review` (one pull request, for the setup around the agent) live in `skills/` (field-notes/README.md). `scripts/link.sh` links them into each tool you name, combinable and safe to repeat; Pi gets no `weaver-review`, because there weaver's own models would grade weaver's work. It never moves or replaces anything in a skills directory that is not its own link; that shows as `foreign` and exit code 1.
 
 | Flag | Target | Command in the tool |
 | --- | --- | --- |
-| `--claude` | `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/` | `/nest-supervise`, `/nest-handoff`, `/nest-review` |
-| `--cursor` | `~/.cursor/skills/` | `/nest-supervise`, `/nest-handoff`, `/nest-review` |
-| `--pi` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills/` | `/skill:nest-supervise`, `/skill:nest-handoff` |
+| `--claude` | `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/` | `/weaver-supervise`, `/weaver-handoff`, `/weaver-review` |
+| `--cursor` | `~/.cursor/skills/` | `/weaver-supervise`, `/weaver-handoff`, `/weaver-review` |
+| `--pi` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills/` | `/skill:weaver-supervise`, `/skill:weaver-handoff` |
 
 bash:
 
 ```bash
-~/dev/pecker-nest/scripts/link.sh --cursor --pi           # add --claude until the Claude Code exit
-~/dev/pecker-nest/scripts/link.sh --check --cursor --pi   # change nothing, report
-for d in ~/.cursor/skills/nest-* ~/.pi/agent/skills/nest-*; do echo "$d -> $(readlink "$d")"; done
+~/dev/weaver/scripts/link.sh --cursor --pi           # add --claude until the Claude Code exit
+~/dev/weaver/scripts/link.sh --check --cursor --pi   # change nothing, report
+for d in ~/.cursor/skills/weaver-* ~/.pi/agent/skills/weaver-*; do echo "$d -> $(readlink "$d")"; done
 ```
 
 fish:
 
 ```fish
-~/dev/pecker-nest/scripts/link.sh --cursor --pi           # add --claude until the Claude Code exit
-~/dev/pecker-nest/scripts/link.sh --check --cursor --pi   # change nothing, report
-for d in ~/.cursor/skills/nest-* ~/.pi/agent/skills/nest-*; echo "$d -> "(readlink $d); end
+~/dev/weaver/scripts/link.sh --cursor --pi           # add --claude until the Claude Code exit
+~/dev/weaver/scripts/link.sh --check --cursor --pi   # change nothing, report
+for d in ~/.cursor/skills/weaver-* ~/.pi/agent/skills/weaver-*; echo "$d -> "(readlink $d); end
 ```
 
-Cursor also loads `~/.claude/skills/`, so with `--claude` and `--cursor` both, Cursor sees the skills twice until the Claude links are gone. `--cursor` also installs the Cursor adapter (hooks, reviewer subagent, three skills in `~/.agents/skills/`); see [docs/SETUP.md](docs/SETUP.md), section 8. In Pi, nest's own safety gate refuses writes under `~/dev/pecker-nest`, the field notes included; the skills then hand David the note's text instead.
+Cursor also loads `~/.claude/skills/`, so with `--claude` and `--cursor` both, Cursor sees the skills twice until the Claude links are gone. `--cursor` also installs the Cursor adapter (hooks, reviewer subagent, three skills in `~/.agents/skills/`); see [docs/SETUP.md](docs/SETUP.md), section 8. In Pi, weaver's own safety gate refuses writes under `~/dev/weaver`, the field notes included; the skills then hand David the note's text instead.
 
 ## Checks
 
@@ -143,7 +144,7 @@ npm ci
 npm run check        # typecheck + unit tests
 npm run e2e          # real Pi + scripted OpenRouter mock: models, routing, gates, protection, /plan, trust,
                      # router, subagents, review chain, session report
-scripts/build-image.sh   # pecker-nest-pi, labelled with the commit; pi-run.sh refuses a stale image
+scripts/build-image.sh   # weaver-pi, labelled with the commit; pi-run.sh refuses a stale image
 npm run e2e:docker       # headless run in the container (acceptance tests 10, 11)
 ```
 

@@ -7,14 +7,14 @@
 # forms: an absolute path, a path relative to ~/.cursor, one with ~ and one with $HOME. A form that
 # never shows up in the log did not start. Each run appends one line with the form, the working
 # directory, how the script was named ($0), PATH, SHELL, the parent process and which node, npm and
-# git that PATH finds, to ~/.local/state/pecker-nest/cursor/capture.jsonl, and prints {}.
+# git that PATH finds, to ~/.local/state/weaver/cursor/capture.jsonl, and prints {}.
 #
 # The payload is read only to count its bytes. No Node, no jq: this must work when nothing else does.
 
 event=${1:-unknown}
 form=${2:-unknown}
 bytes=$(wc -c | tr -d ' ')
-dir="${HOME}/.local/state/pecker-nest/cursor"
+dir="${HOME}/.local/state/weaver/cursor"
 
 # JSON string content: backslashes and quotes escaped, control characters dropped.
 esc() {

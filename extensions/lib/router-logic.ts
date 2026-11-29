@@ -143,7 +143,7 @@ export function ruledOut(failed: FailedRequest, unusable: ReadonlySet<Strong>): 
 }
 
 /** The session entry (`type: "custom"`) the router writes when it rules a strong model out. */
-export const FALLBACK_ENTRY = "nest-router-fallback";
+export const FALLBACK_ENTRY = "weaver-router-fallback";
 
 /** One request-time fallback: which strong model was ruled out, why, and what took over. */
 export interface FallbackRecord {

@@ -94,20 +94,20 @@ function writeOwnCopy(path: string, content: unknown) {
 	writeFileSync(path, `${JSON.stringify(content, null, 2)}\n`);
 }
 
-export function writeContainerConfig(nestDir: string, agentDir: string): string[] {
+export function writeContainerConfig(weaverDir: string, agentDir: string): string[] {
 	const report: string[] = [];
-	const mcp = JSON.parse(readFileSync(join(nestDir, "agent/mcp.json"), "utf-8")) as McpConfig;
+	const mcp = JSON.parse(readFileSync(join(weaverDir, "agent/mcp.json"), "utf-8")) as McpConfig;
 	const { config, disabled } = containerMcpConfig(mcp);
 	writeOwnCopy(join(agentDir, "mcp.json"), config);
 	for (const name of disabled) report.push(`mcp server ${name}: disabled in the container (runs only on the host)`);
 
-	const agentsDir = join(nestDir, "agent/agents");
+	const agentsDir = join(weaverDir, "agent/agents");
 	const agents = readdirSync(agentsDir)
 		.filter((file) => file.endsWith(".md"))
 		.map((file) => parseAgent(readFileSync(join(agentsDir, file), "utf-8")));
 	const overrides = toolOverrides(agents, disabled);
 	if (Object.keys(overrides).length > 0) {
-		const settings = JSON.parse(readFileSync(join(nestDir, "agent/settings.json"), "utf-8"));
+		const settings = JSON.parse(readFileSync(join(weaverDir, "agent/settings.json"), "utf-8"));
 		settings.subagents ??= {};
 		settings.subagents.agentOverrides ??= {};
 		for (const [name, tools] of Object.entries(overrides)) {
@@ -125,6 +125,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		console.error("usage: node scripts/container-config.ts <agent-dir>");
 		process.exit(64);
 	}
-	const nestDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-	for (const line of writeContainerConfig(nestDir, agentDir)) console.log(line);
+	const weaverDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+	for (const line of writeContainerConfig(weaverDir, agentDir)) console.log(line);
 }

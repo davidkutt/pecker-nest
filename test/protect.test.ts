@@ -13,7 +13,7 @@ import {
 	redactProtectedLines,
 } from "../extensions/lib/safety-rules.ts";
 
-const repo = mkdtempSync(join(tmpdir(), "nest-protect-"));
+const repo = mkdtempSync(join(tmpdir(), "weaver-protect-"));
 after(() => rmSync(repo, { recursive: true, force: true }));
 
 function policy(overrides: Partial<PathPolicy> = {}): PathPolicy {
@@ -23,7 +23,7 @@ function policy(overrides: Partial<PathPolicy> = {}): PathPolicy {
 		read: ["evals/samples/holdout*.jsonl"],
 		readFiles: ["evals/samples/holdout.jsonl"],
 		commands: [{ pattern: /--split[ =]+(test|holdout)\b/, reason: "the held-out splits run once, by David" }],
-		harnessDirs: ["/home/dev/pecker-nest", "/home/dev/.pi/agent", "/home/dev/.claude"],
+		harnessDirs: ["/home/dev/weaver", "/home/dev/.pi/agent", "/home/dev/.claude"],
 		...overrides,
 	};
 }
@@ -109,17 +109,17 @@ describe("protectedPathReason with a repository policy", () => {
 		assert.equal(protectedPathReason("/tmp/scratch.txt", policy()), undefined);
 	});
 	it("blocks the harness directories and .pi/ everywhere", () => {
-		assert.match(protectedPathReason("/home/dev/pecker-nest/extensions/safety-gate.ts", policy()) ?? "", /part of the agent harness/);
+		assert.match(protectedPathReason("/home/dev/weaver/extensions/safety-gate.ts", policy()) ?? "", /part of the agent harness/);
 		assert.match(protectedPathReason("/home/dev/.pi/agent/settings.json", policy()) ?? "", /harness/);
 		assert.match(protectedPathReason(".pi/gate.json") ?? "", /inside \.pi\//);
 		assert.match(protectedPathReason(".pi/protect.json", policy()) ?? "", /inside \.pi\//);
 		assert.match(protectedPathReason(`~/.pi/agent/models.json`) ?? "", /inside \.pi\//);
 	});
-	it("blocks Claude Code's config directory, so nest cannot change its supervisor", () => {
-		// pecker-grove's CLAUDE.md tells agents to write skills to ~/.claude/skills.
+	it("blocks Claude Code's config directory, so weaver cannot change its supervisor", () => {
+		// granary's CLAUDE.md tells agents to write skills to ~/.claude/skills.
 		for (const path of [
 			"/home/dev/.claude/settings.json",
-			"/home/dev/.claude/skills/nest-supervise/SKILL.md",
+			"/home/dev/.claude/skills/weaver-supervise/SKILL.md",
 			"/home/dev/.claude/CLAUDE.md",
 		]) {
 			assert.match(protectedPathReason(path, policy()) ?? "", /part of the agent harness \(\/home\/dev\/\.claude\)/, path);
@@ -127,13 +127,13 @@ describe("protectedPathReason with a repository policy", () => {
 		assert.equal(protectedPathReason("/home/dev/.claude-notes/todo.md", policy()), undefined, "a sibling path is not the config dir");
 	});
 	it("blocks Claude Code's config directory under CLAUDE_CONFIG_DIR too", () => {
-		const moved = policy({ harnessDirs: ["/home/dev/pecker-nest", "/home/dev/.pi/agent", "/opt/claude-config"] });
+		const moved = policy({ harnessDirs: ["/home/dev/weaver", "/home/dev/.pi/agent", "/opt/claude-config"] });
 		assert.match(protectedPathReason("/opt/claude-config/skills/x/SKILL.md", moved) ?? "", /part of the agent harness/);
 		assert.equal(protectedPathReason("/home/dev/.claude/settings.json", moved), undefined, "with CLAUDE_CONFIG_DIR set, ~/.claude is not the harness");
 	});
 	it("expands ~ against the home directory", () => {
-		const home = policy({ harnessDirs: [join(homedir(), "dev/pecker-nest")] });
-		assert.match(protectedPathReason("~/dev/pecker-nest/agent/settings.json", home) ?? "", /harness/);
+		const home = policy({ harnessDirs: [join(homedir(), "dev/weaver")] });
+		assert.match(protectedPathReason("~/dev/weaver/agent/settings.json", home) ?? "", /harness/);
 	});
 });
 
@@ -159,9 +159,9 @@ describe("bashCommandReason with a repository policy", () => {
 		"echo '{}' >> evals/samples/test.jsonl",
 		"sed -i 's/a/b/' evals/samples/test.jsonl",
 		"echo x > .pi/gate.json",
-		"tee /home/dev/pecker-nest/agent/settings.json < /dev/null",
+		"tee /home/dev/weaver/agent/settings.json < /dev/null",
 		"echo x > /home/dev/.claude/settings.json",
-		"cp skill.md /home/dev/.claude/skills/nest-supervise/SKILL.md",
+		"cp skill.md /home/dev/.claude/skills/weaver-supervise/SKILL.md",
 	];
 	for (const command of blocked) {
 		it(`blocks: ${command}`, () => assert.ok(bashCommandReason(command, policy()), command));
@@ -214,7 +214,7 @@ describe("templates/undertext/protect.json", () => {
 
 	/** Loads the template the way the safety gate loads a repository's `.pi/protect.json`. */
 	function loadTemplate(): ProtectConfig {
-		const dir = mkdtempSync(join(tmpdir(), "nest-undertext-"));
+		const dir = mkdtempSync(join(tmpdir(), "weaver-undertext-"));
 		mkdirSync(join(dir, ".pi"), { recursive: true });
 		copyFileSync(template, join(dir, ".pi/protect.json"));
 		const config = loadProtectConfig(dir)!;
@@ -248,7 +248,7 @@ describe("templates/undertext/protect.json", () => {
 		}
 	});
 
-	it("leaves the samples nest may read alone", () => {
+	it("leaves the samples weaver may read alone", () => {
 		const { read } = loadTemplate();
 		for (const file of ["evals/samples/dev.jsonl", "evals/samples/harness-dev.jsonl", "evals/samples/train.jsonl", "evals/README.md", "src/index.ts"]) {
 			assert.equal(matchingGlob(file, read), undefined, `${file} must stay readable`);
