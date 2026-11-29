@@ -1,6 +1,6 @@
 {
-  "client_id": "https://davidkutt.github.io/pecker-nest/oauth/pi-client.json",
-  "client_name": "Pi (pecker-nest)",
+  "client_id": "https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json",
+  "client_name": "Pi (weaver)",
   "application_type": "native",
   "redirect_uris": ["http://127.0.0.1/callback", "http://localhost/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
