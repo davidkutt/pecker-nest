@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # Runs one headless Pi task in the weaver container against a repository.
 #
-#   docker/pi-run.sh [-C <repo>] "<task>"
+#   docker/pi-run.sh [-C <repo>] [--role <role>] [--model <provider/id>] [--thinking <level>] [--base <ref>] "<task>"
 #
 # Only the repository (default: the current directory) is mounted, at /workspace. Inside one
 # container, docker/task.sh installs dependencies (pnpm-lock.yaml → pnpm install, uv.lock →
 # uv sync, or PI_RUN_SETUP), refreshes the OpenRouter model list for the key, runs Pi with
 # --mode json --approve, and then runs the gate command from .pi/gate.json once more as an
 # independent check.
+#
+# Without --role, Pi starts on the router (router/escalate). A role run starts one role on the
+# model and thinking level the caller picks (rules: extensions/lib/role-run.ts):
+#   --role      scout, planner, worker (agent/agents/<role>.md: body as system prompt, its tools
+#               and defaults) or reviewer (prompts/review.md, then the task)
+#   --model     a provider/id from enabledModels in agent/settings.json, not the router; default:
+#               the role file's model, Kimi K3.1 Pro for reviewer
+#   --thinking  off, minimal, low, medium, high, xhigh or max; default: the role file's, max for
+#               reviewer
+#   --base      reviewer only: the ref the review compares against (default main)
+# They reach the container as PI_RUN_ROLE, PI_RUN_MODEL, PI_RUN_THINKING and PI_RUN_BASE. scout,
+# planner and reviewer are read-only: if they move HEAD or change a tracked file, the run exits 4;
+# the gate runs only after worker and plain runs. Role runs never commit or push.
 #
 # Environment:
 # The container runs Pi with --approve, so it only gets the container's own OpenRouter key (the
@@ -33,30 +46,70 @@
 #   PI_RUN_DOCKER_ARGS extra `docker run` arguments, word-split, e.g. "--network host"
 #
 # Logs per run: <id>.jsonl (Pi event stream) and <id>.stderr.log (Pi diagnostics plus the setup,
-# model refresh and gate output between `=== setup` / `=== models` / `=== gate` marker lines).
+# model refresh and gate output between `=== setup` / `=== models` / `=== gate` marker lines; in a
+# role run also `=== role` and the read-only check's `=== read-only` lines). A role run's id ends
+# in the role: <date>-<repo>-<role>.
 #
 # The image holds a copy of this repo (gates, router, settings). Before the run starts, the image's
 # weaver.commit label (set by scripts/build-image.sh) must equal the repo's HEAD; a mismatch, a
 # missing label or weaver.dirty=1 stops the run with the rebuild command.
 #
-# Exit code: Pi's exit code if it failed, 3 if setup failed, 2 if the gate is red, 64 for a wrong
-# call or a missing key, 65 for a missing or stale image, else 0.
+# Exit code: Pi's exit code if it failed, 3 if setup failed, 2 if the gate is red, 4 if a
+# read-only role changed the repository, 64 for a wrong call or a missing key, 65 for a missing or
+# stale image, else 0.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 [-C <repo>] \"<task>\"" >&2
+  echo "usage: $0 [-C <repo>] [--role <role>] [--model <provider/id>] [--thinking <level>] [--base <ref>] \"<task>\"" >&2
   exit 64
+}
+wrong() {
+  echo "error: $*" >&2
+  usage
 }
 
 repo="$PWD"
-if [[ "${1:-}" == "-C" ]]; then
-  [[ $# -ge 2 ]] || usage
-  repo="$2"
-  shift 2
-fi
+role="" model="" thinking="" base=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -C)
+      [[ $# -ge 2 ]] || usage
+      repo="$2"
+      shift 2
+      ;;
+    --role | --model | --thinking | --base)
+      [[ $# -ge 2 && -n "${2-}" ]] || wrong "$1 needs a value"
+      case "$1" in
+        --role) [[ -z "$role" ]] || wrong "--role given twice"; role="$2" ;;
+        --model) [[ -z "$model" ]] || wrong "--model given twice"; model="$2" ;;
+        --thinking) [[ -z "$thinking" ]] || wrong "--thinking given twice"; thinking="$2" ;;
+        --base) [[ -z "$base" ]] || wrong "--base given twice"; base="$2" ;;
+      esac
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -?*) wrong "unknown option $1" ;;
+    *) break ;;
+  esac
+done
 repo="$(cd "$repo" && pwd -P)"
 task="$*"
 [[ -n "$task" ]] || usage
+weaver_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+
+# A role run is checked here with the rules task.sh applies in the container, before any key or
+# image is touched. Absent options take the role's defaults.
+access=""
+if [[ -z "$role" ]]; then
+  [[ -z "$model$thinking$base" ]] || wrong "--model, --thinking and --base need --role"
+else
+  resolved="$(PI_RUN_ROLE="$role" PI_RUN_MODEL="$model" PI_RUN_THINKING="$thinking" PI_RUN_BASE="$base" \
+    node "$weaver_dir/scripts/role-args.ts" check)" || usage
+  read -r model thinking access base <<<"$resolved"
+fi
 
 # The container key. Never printed, never logged, never on a command line.
 keychain_service="${PI_RUN_KEYCHAIN_SERVICE:-weaver-container-key}"
@@ -84,7 +137,6 @@ if [[ -z "$key" ]]; then
 fi
 
 image="${PI_IMAGE:-weaver-pi}"
-weaver_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 # A stale image runs old gates and old routing without any sign, so it does not run at all.
 rebuild="$weaver_dir/scripts/build-image.sh"
@@ -120,11 +172,20 @@ elif [[ -n "$(git -C "$weaver_dir" status --porcelain 2>/dev/null)" ]]; then
   echo "note: $weaver_dir has uncommitted changes that are not in image $image" >&2
 fi
 log_dir="${PI_RUN_LOG_DIR:-$weaver_dir/runs}"
-run_id="$(date +%Y%m%d-%H%M%S)-$(basename "$repo")"
+run_id="$(date +%Y%m%d-%H%M%S)-$(basename "$repo")${role:+-$role}"
 mkdir -p "$log_dir"
 
 env_args=(-e OPENROUTER_API_KEY)
 [[ -n "${PI_RUN_SETUP+set}" ]] && env_args+=(-e PI_RUN_SETUP)
+# The role reaches task.sh through the environment, by name; plain runs forward none of it.
+if [[ -n "$role" ]]; then
+  export PI_RUN_ROLE="$role" PI_RUN_MODEL="$model" PI_RUN_THINKING="$thinking"
+  env_args+=(-e PI_RUN_ROLE -e PI_RUN_MODEL -e PI_RUN_THINKING)
+  if [[ -n "$base" ]]; then
+    export PI_RUN_BASE="$base"
+    env_args+=(-e PI_RUN_BASE)
+  fi
+fi
 for name in ${PI_RUN_PASS_ENV:-}; do env_args+=(-e "$name"); done
 mounts=(-v "$repo:/workspace" -v weaver-sessions:/sessions)
 # An anonymous volume masks the host's node_modules (built for another OS) inside the container.
@@ -145,13 +206,20 @@ OPENROUTER_API_KEY="$key" docker run --rm ${user_args[@]+"${user_args[@]}"} "${m
 status=$?
 set -e
 
+role_note="${role:+ (role $role, model $model, thinking $thinking)}"
 case "$status" in
-  0) echo "result: ok" ;;
-  2) echo "result: gate red after the run" ;;
-  3) echo "result: setup failed" ;;
-  *) echo "result: pi failed (exit $status)" ;;
+  0) echo "result: ok$role_note" ;;
+  2) echo "result: gate red after the run$role_note" ;;
+  3) echo "result: setup failed$role_note" ;;
+  *)
+    if [[ "$status" == 4 && "$access" == read-only ]]; then
+      echo "result: read-only role changed the repository$role_note"
+    else
+      echo "result: pi failed (exit $status)$role_note"
+    fi
+    ;;
 esac
-grep -E '^=== (setup|models|gate) exit' "$log_dir/$run_id.stderr.log" | sed 's/^=== /        /' || true
+grep -E '^=== (setup|models|gate|read-only) exit' "$log_dir/$run_id.stderr.log" | sed 's/^=== /        /' || true
 echo "logs:   $log_dir/$run_id.jsonl, $run_id.stderr.log"
 echo "changed files:"
 git -C "$repo" status --short 2>/dev/null | sed 's/^/  /' || echo "  (not a git repository)"

@@ -1,7 +1,8 @@
 /**
  * docker/pi-run.sh and scripts/build-image.sh without Docker: stub `docker` and `security`
  * programs on PATH record what the scripts hand them. Covers where the container key comes from
- * and that it never leaks, the stale-image check, and the labels the build sets.
+ * and that it never leaks, the stale-image check, role runs (options, the variables that reach
+ * the container, run id, exit 4), and the labels the build sets.
  */
 
 import assert from "node:assert/strict";
@@ -25,8 +26,8 @@ after(() => {
 
 /**
  * `docker image inspect` answers with the image's labels in the format pi-run.sh asks for (or
- * fails when there is no image); `docker run` records the key from its environment and its
- * arguments, then succeeds.
+ * fails when there is no image); `docker run` records the key from its environment, its
+ * arguments and the role variables in its environment, then exits with STUB_DOCKER_EXIT (0).
  */
 const DOCKER_STUB = `#!/usr/bin/env bash
 if [[ "$1 $2" == "image inspect" ]]; then
@@ -37,7 +38,13 @@ fi
 if [[ "$1" == run ]]; then
   printf '%s' "\${OPENROUTER_API_KEY-}" > "$STUB_DIR/docker-key"
   printf '%s\\n' "$@" > "$STUB_DIR/docker-args"
-  exit 0
+  {
+    [[ -z "\${PI_RUN_ROLE+set}" ]] || echo "PI_RUN_ROLE=$PI_RUN_ROLE"
+    [[ -z "\${PI_RUN_MODEL+set}" ]] || echo "PI_RUN_MODEL=$PI_RUN_MODEL"
+    [[ -z "\${PI_RUN_THINKING+set}" ]] || echo "PI_RUN_THINKING=$PI_RUN_THINKING"
+    [[ -z "\${PI_RUN_BASE+set}" ]] || echo "PI_RUN_BASE=$PI_RUN_BASE"
+  } > "$STUB_DIR/docker-role-env"
+  exit "\${STUB_DOCKER_EXIT:-0}"
 fi
 echo "docker stub: unexpected $*" >&2
 exit 1
@@ -61,6 +68,8 @@ interface Run {
 	/** The key `docker run` found in its environment; undefined when docker was not started. */
 	dockerKey: string | undefined;
 	dockerArgs: string;
+	/** `NAME=value` lines of the PI_RUN_ROLE/MODEL/THINKING/BASE variables docker run saw. */
+	dockerRoleEnv: string;
 	securityCalls: string;
 }
 
@@ -69,7 +78,7 @@ const HEAD = spawnSync("git", ["-C", WEAVER, "rev-parse", "HEAD"], { encoding: "
 /** Labels of an image that scripts/build-image.sh built from HEAD with a clean working tree. */
 const FRESH = `${HEAD}|0`;
 
-function piRun(env: Record<string, string>): Run {
+function piRun(env: Record<string, string>, args = ["do the task"]): Run {
 	const dir = mkdtempSync(join(tmpdir(), "weaver-pi-run-"));
 	dirs.push(dir);
 	const bin = join(dir, "bin");
@@ -81,7 +90,7 @@ function piRun(env: Record<string, string>): Run {
 		chmodSync(join(bin, name), 0o755);
 	}
 	const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf-8") : undefined);
-	const result = spawnSync(PI_RUN, ["-C", repo, "do the task"], {
+	const result = spawnSync(PI_RUN, ["-C", repo, ...args], {
 		encoding: "utf-8",
 		env: {
 			PATH: `${bin}:${process.env.PATH}`,
@@ -99,6 +108,7 @@ function piRun(env: Record<string, string>): Run {
 		stderr: result.stderr,
 		dockerKey: read("docker-key"),
 		dockerArgs: read("docker-args") ?? "",
+		dockerRoleEnv: read("docker-role-env") ?? "",
 		securityCalls: read("security-calls") ?? "",
 	};
 }
@@ -224,6 +234,120 @@ describe("docker/pi-run.sh stale image", () => {
 	it("checks the key before the image, so a missing key is reported first", () => {
 		const run = piRun({ STUB_IMAGE_LABELS: "|" });
 		assert.equal(run.status, 64);
+	});
+});
+
+describe("docker/pi-run.sh role runs", () => {
+	const key = { PI_RUN_OPENROUTER_API_KEY: CONTAINER_KEY };
+	const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
+	const GLM = "openrouter/z-ai/glm-5.3";
+	const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
+	const started = (run: Run) => run.dockerKey !== undefined;
+	/** The variables pi-run.sh forwarded by name (`-e NAME`), in order. */
+	const forwarded = (run: Run) => [...run.dockerArgs.matchAll(/^-e\n(PI_RUN_\w+)$/gm)].map((match) => match[1]);
+
+	it("plain mode forwards no role variable, even when the caller's environment has them", () => {
+		const run = piRun({ ...key, PI_RUN_ROLE: "scout", PI_RUN_MODEL: GLM, PI_RUN_THINKING: "max", PI_RUN_BASE: "main" });
+		assert.equal(run.status, 0, run.stderr);
+		assert.deepEqual(forwarded(run), []);
+		assert.match(run.stdout, /^run \d{8}-\d{6}-repo: /m, "the run id names no role");
+		assert.match(run.stdout, /^result: ok$/m);
+		assert.deepEqual(run.dockerArgs.trim().split("\n").slice(-2), ["weaver-pi", "do the task"], "task.sh gets the task as before");
+	});
+
+	it("--role scout forwards the role and its default model and thinking by name", () => {
+		const run = piRun(key, ["--role", "scout", "find the gate"]);
+		assert.equal(run.status, 0, run.stderr);
+		assert.deepEqual(forwarded(run), ["PI_RUN_ROLE", "PI_RUN_MODEL", "PI_RUN_THINKING"]);
+		assert.equal(run.dockerRoleEnv, `PI_RUN_ROLE=scout\nPI_RUN_MODEL=${FLASH}\nPI_RUN_THINKING=low\n`);
+		assert.ok(!run.dockerArgs.includes(FLASH), "values reach docker through its environment, not its command line");
+		assert.deepEqual(run.dockerArgs.trim().split("\n").slice(-1), ["find the gate"], "task.sh keeps its signature");
+		assert.match(run.stdout, /^run \d{8}-\d{6}-repo-scout: /m, "the run id names the role");
+		assert.match(run.stdout, new RegExp(`^result: ok \\(role scout, model ${FLASH}, thinking low\\)$`, "m"));
+		assertNoLeak(run);
+	});
+
+	it("--role reviewer runs on Kimi K3.1 Pro at max against main by default", () => {
+		const run = piRun(key, ["--role", "reviewer", "add a greeting"]);
+		assert.equal(run.status, 0, run.stderr);
+		assert.deepEqual(forwarded(run), ["PI_RUN_ROLE", "PI_RUN_MODEL", "PI_RUN_THINKING", "PI_RUN_BASE"]);
+		assert.equal(run.dockerRoleEnv, `PI_RUN_ROLE=reviewer\nPI_RUN_MODEL=${KIMI}\nPI_RUN_THINKING=max\nPI_RUN_BASE=main\n`);
+	});
+
+	it("takes the caller's model, thinking and base, in any order and with -C after them", () => {
+		const dir = mkdtempSync(join(tmpdir(), "weaver-pi-run-other-"));
+		dirs.push(dir);
+		const run = piRun(key, ["--base", "origin/main", "--thinking", "high", "--model", GLM, "--role", "reviewer", "-C", dir, "add a greeting"]);
+		assert.equal(run.status, 0, run.stderr);
+		assert.equal(run.dockerRoleEnv, `PI_RUN_ROLE=reviewer\nPI_RUN_MODEL=${GLM}\nPI_RUN_THINKING=high\nPI_RUN_BASE=origin/main\n`);
+		assert.match(run.dockerArgs, new RegExp(`^${realpathSync(dir)}:/workspace$`, "m"), "the last -C names the repository");
+	});
+
+	it("does not forward a PI_RUN_BASE from the caller's environment to a role without a base", () => {
+		const run = piRun({ ...key, PI_RUN_BASE: "main" }, ["--role", "worker", "add a greeting"]);
+		assert.equal(run.status, 0, run.stderr);
+		assert.deepEqual(forwarded(run), ["PI_RUN_ROLE", "PI_RUN_MODEL", "PI_RUN_THINKING"]);
+	});
+
+	it("exits 64 for every wrong call, before the key, the image and docker run", () => {
+		const wrong: [string[], RegExp][] = [
+			[["--role", "oracle", "t"], /--role must be one of scout, planner, worker, reviewer/],
+			[["--role", "scout", "--model", "router/escalate", "t"], /--model router\/escalate is not allowed/],
+			[["--role", "scout", "--model", "openrouter/openai/gpt-5", "t"], new RegExp(`is not allowed; use one of ${FLASH}, ${GLM}, ${KIMI}`)],
+			[["--role", "scout", "--model", "glm", "t"], /--model glm is not allowed/],
+			[["--role", "scout", "--thinking", "maximum", "t"], /--thinking must be one of off, minimal, low, medium, high, xhigh, max/],
+			[["--role", "worker", "--base", "main", "t"], /--base only works with --role reviewer/],
+			[["--role", "reviewer", "--base", "main;rm -rf .", "t"], /is not a valid ref name/],
+			[["--role", "reviewer", "--base", "-x", "t"], /is not a valid ref name/],
+			[["--model", GLM, "t"], /--model, --thinking and --base need --role/],
+			[["--thinking", "high", "t"], /need --role/],
+			[["--base", "main", "t"], /need --role/],
+			[["--role"], /--role needs a value/],
+			[["--role", "", "t"], /--role needs a value/],
+			[["--role", "scout", "--model"], /--model needs a value/],
+			[["--role", "scout", "--role", "worker", "t"], /--role given twice/],
+			[["--rol", "scout", "t"], /unknown option --rol/],
+			[["--role", "scout"], /usage: /],
+		];
+		for (const [args, message] of wrong) {
+			const run = piRun({ ...key, STUB_IMAGE_LABELS: FRESH }, args);
+			assert.equal(run.status, 64, `${args.join(" ")}: ${run.stderr}`);
+			assert.ok(!started(run), `${args.join(" ")}: docker run is not started`);
+			assert.match(run.stderr, message, args.join(" "));
+			assert.match(run.stderr, /usage: .*pi-run\.sh \[-C <repo>\] \[--role <role>\] \[--model <provider\/id>\] \[--thinking <level>\] \[--base <ref>\] "<task>"/);
+			assert.equal(run.securityCalls, "", "the key is not looked up");
+		}
+	});
+
+	it("checks the key after a valid call, and the image after the key", () => {
+		const noKey = piRun({}, ["--role", "scout", "t"]);
+		assert.equal(noKey.status, 64);
+		assert.match(noKey.stderr, /no container key/);
+		const stale = piRun({ ...key, STUB_IMAGE_LABELS: "|" }, ["--role", "scout", "t"]);
+		assert.equal(stale.status, 65);
+	});
+
+	it("reads exit 4 of a read-only role as a changed repository", () => {
+		for (const role of ["scout", "planner", "reviewer"]) {
+			const run = piRun({ ...key, STUB_DOCKER_EXIT: "4" }, ["--role", role, "t"]);
+			assert.equal(run.status, 4);
+			assert.match(run.stdout, new RegExp(`^result: read-only role changed the repository \\(role ${role}, model `, "m"));
+		}
+	});
+
+	it("keeps exit 4 as Pi's exit code for the worker and in plain mode", () => {
+		const worker = piRun({ ...key, STUB_DOCKER_EXIT: "4" }, ["--role", "worker", "t"]);
+		assert.equal(worker.status, 4);
+		assert.match(worker.stdout, /^result: pi failed \(exit 4\) \(role worker, /m);
+		const plain = piRun({ ...key, STUB_DOCKER_EXIT: "4" });
+		assert.equal(plain.status, 4);
+		assert.match(plain.stdout, /^result: pi failed \(exit 4\)$/m);
+	});
+
+	it("names the role in the result of a red gate", () => {
+		const run = piRun({ ...key, STUB_DOCKER_EXIT: "2" }, ["--role", "worker", "t"]);
+		assert.equal(run.status, 2);
+		assert.match(run.stdout, new RegExp(`^result: gate red after the run \\(role worker, model ${FLASH}, thinking high\\)$`, "m"));
 	});
 });
 
