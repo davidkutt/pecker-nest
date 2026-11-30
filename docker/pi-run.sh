@@ -12,7 +12,8 @@
 # Without --role, Pi starts on the router (router/escalate). A role run starts one role on the
 # model and thinking level the caller picks (rules: extensions/lib/role-run.ts):
 #   --role      scout, planner, worker (agent/agents/<role>.md: body as system prompt, its tools
-#               and defaults) or reviewer (prompts/review.md, then the task)
+#               and defaults, plus the knowledge base) or reviewer (prompts/review.md, then the
+#               task; no MCP server)
 #   --model     a provider/id from enabledModels in agent/settings.json, not the router; default:
 #               the role file's model, Kimi K3.1 Pro for reviewer
 #   --thinking  off, minimal, low, medium, high, xhigh or max; default: the role file's, max for
@@ -21,6 +22,10 @@
 # They reach the container as PI_RUN_ROLE, PI_RUN_MODEL, PI_RUN_THINKING and PI_RUN_BASE. scout,
 # planner and reviewer are read-only: if they move HEAD or change a tracked file, the run exits 4;
 # the gate runs only after worker and plain runs. Role runs never commit or push.
+#
+# The knowledge base: the image points kb at http://host.docker.internal:8181/mcp, QMD on the host
+# (scripts/container-config.ts); --add-host below maps that name to the host. QMD has to accept the
+# name (QMD_ALLOWED_HOSTS=host.docker.internal). While it does not answer, runs go on without it.
 #
 # Environment:
 # The container runs Pi with --approve, so it only gets the container's own OpenRouter key (the
@@ -42,7 +47,7 @@
 #   PI_IMAGE           image name (default: weaver-pi)
 #   PI_RUN_LOG_DIR     where logs go (default: <weaver>/runs)
 #   PI_RUN_SETUP       setup command instead of the lockfile default; empty skips setup
-#   PI_RUN_PASS_ENV    space-separated extra variable names to forward, e.g. "KB_TOKEN"
+#   PI_RUN_PASS_ENV    space-separated extra variable names to forward, e.g. "NPM_TOKEN"
 #   PI_RUN_DOCKER_ARGS extra `docker run` arguments, word-split, e.g. "--network host"
 #
 # Logs per run: <id>.jsonl (Pi event stream) and <id>.stderr.log (Pi diagnostics plus the setup,

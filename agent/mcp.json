@@ -1,17 +1,13 @@
 {
   "mcpServers": {
     "kb": {
-      "url": "http://localhost:8000/mcp",
-      "description": "David's knowledge base (granary): his Markdown notes and saved web pages. Runs only on his Mac and is not always up.",
-      "oauth": {
-        "clientId": "https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json",
-        "scope": "kb:read offline_access"
-      },
+      "url": "http://localhost:8181/mcp",
+      "description": "David's notes repositories through QMD: search and read his Markdown notes, read-only. Runs on his Mac and is not always up.",
       "exposure": "deferred",
       "toolExposure": {
-        "search_knowledge_base": "direct",
-        "index_status": "direct",
-        "ingest_url": "hidden"
+        "query": "direct",
+        "status": "direct",
+        "metadata": "hidden"
       }
     }
   }

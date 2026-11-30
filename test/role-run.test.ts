@@ -10,6 +10,8 @@ import {
 	isRole,
 	isThinkingLevel,
 	isValidBaseRef,
+	KB_ROLES,
+	KB_TOOLS,
 	parseFrontmatter,
 	piArgs,
 	planRoleRun,
@@ -185,7 +187,8 @@ describe("planRoleRun", () => {
 		const scout = plan({ role: "scout" });
 		assert.equal(scout.model, FLASH);
 		assert.equal(scout.thinking, "low");
-		assert.deepEqual(scout.tools, ["read", "grep", "find", "ls", "bash"]);
+		assert.deepEqual(scout.tools, ["read", "grep", "find", "ls", "bash", "mcp__kb__query", "mcp__kb__get", "tool_search"]);
+		assert.equal(scout.knowledgeBase, true);
 		assert.equal(scout.readOnly, true);
 		assert.equal(scout.systemPrompt, body("agent/agents/scout.md"));
 		assert.equal(scout.skills, false);
@@ -195,7 +198,7 @@ describe("planRoleRun", () => {
 		const planner = plan({ role: "planner" });
 		assert.equal(planner.model, GLM);
 		assert.equal(planner.thinking, "max");
-		assert.deepEqual(planner.tools, ["read", "grep", "find", "ls"]);
+		assert.deepEqual(planner.tools, ["read", "grep", "find", "ls", "mcp__kb__query", "mcp__kb__get", "tool_search"]);
 		assert.equal(planner.readOnly, true);
 	});
 
@@ -203,7 +206,7 @@ describe("planRoleRun", () => {
 		const worker = plan({ role: "worker" });
 		assert.equal(worker.model, FLASH);
 		assert.equal(worker.thinking, "high");
-		assert.deepEqual(worker.tools, ["read", "grep", "find", "ls", "bash", "edit", "write"]);
+		assert.deepEqual(worker.tools, ["read", "grep", "find", "ls", "bash", "edit", "write", "mcp__kb__query", "mcp__kb__get", "tool_search"]);
 		assert.equal(worker.readOnly, false);
 		assert.equal(worker.skills, true);
 	});
@@ -214,6 +217,7 @@ describe("planRoleRun", () => {
 		assert.equal(reviewer.thinking, "max");
 		assert.equal(reviewer.base, "main");
 		assert.deepEqual(reviewer.tools, ["read", "grep", "find", "ls", "bash"]);
+		assert.equal(reviewer.knowledgeBase, false);
 		assert.equal(reviewer.readOnly, true);
 		assert.equal(reviewer.systemPrompt, undefined);
 		assert.equal(reviewer.skills, true);
@@ -270,6 +274,41 @@ describe("planRoleRun", () => {
 	});
 });
 
+describe("the knowledge base in role runs (docs/tasks/qmd-kb.md)", () => {
+	it("gives scout, planner and worker query, get and tool_search, and the reviewer never", () => {
+		assert.deepEqual(KB_ROLES, ["scout", "planner", "worker"]);
+		assert.deepEqual(KB_TOOLS, ["mcp__kb__query", "mcp__kb__get", "tool_search"]);
+		for (const role of ["scout", "planner", "worker"]) {
+			for (const model of [FLASH, GLM, KIMI]) {
+				const run = plan({ role, model });
+				assert.equal(run.knowledgeBase, true, role);
+				for (const tool of KB_TOOLS) assert.equal(run.tools.filter((name) => name === tool).length, 1, `${role}: ${tool} once`);
+			}
+		}
+		for (const options of [{ role: "reviewer" }, { role: "reviewer", model: FLASH, thinking: "low", base: "origin/main" }]) {
+			const reviewer = plan(options);
+			assert.equal(reviewer.knowledgeBase, false);
+			assert.deepEqual(
+				reviewer.tools.filter((tool) => tool.startsWith("mcp") || tool === "tool_search"),
+				[],
+			);
+		}
+	});
+
+	it("adds the tools in role runs only: the role files list none, so interactive subagents start while QMD is down", () => {
+		for (const role of ["scout", "planner", "worker", "reviewer"]) {
+			const { fields } = parseFrontmatter(repoFile(`agent/agents/${role}.md`));
+			assert.doesNotMatch(fields.tools ?? "", /mcp|tool_search/, `agent/agents/${role}.md`);
+		}
+	});
+
+	it("does not add a tool twice when a role file already lists it", () => {
+		const scout = repoFile("agent/agents/scout.md").replace("tools: read, grep, find, ls, bash", "tools: read, tool_search, mcp__kb__query");
+		const run = planRoleRun({ role: "scout" }, files({ "agent/agents/scout.md": scout }));
+		assert.deepEqual(run.tools, ["read", "tool_search", "mcp__kb__query", "mcp__kb__get"]);
+	});
+});
+
 describe("piArgs", () => {
 	const task = "Find where the session report counts gates.";
 	const common = (model: string, thinking: string, tools: string) => [
@@ -288,7 +327,7 @@ describe("piArgs", () => {
 
 	it("scout: its body as system prompt, read-only tools, no skills, the task as the message", () => {
 		assert.deepEqual(piArgs(plan({ role: "scout" }), task), [
-			...common(FLASH, "low", "read,grep,find,ls,bash"),
+			...common(FLASH, "low", "read,grep,find,ls,bash,mcp__kb__query,mcp__kb__get,tool_search"),
 			"--system-prompt",
 			body("agent/agents/scout.md"),
 			"--no-skills",
@@ -299,7 +338,7 @@ describe("piArgs", () => {
 
 	it("planner: GLM 5.3 at max by default, no bash", () => {
 		assert.deepEqual(piArgs(plan({ role: "planner" }), task), [
-			...common(GLM, "max", "read,grep,find,ls"),
+			...common(GLM, "max", "read,grep,find,ls,mcp__kb__query,mcp__kb__get,tool_search"),
 			"--system-prompt",
 			body("agent/agents/planner.md"),
 			"--no-skills",
@@ -310,7 +349,7 @@ describe("piArgs", () => {
 
 	it("worker: edit and write, skills on", () => {
 		assert.deepEqual(piArgs(plan({ role: "worker", model: GLM, thinking: "medium" }), task), [
-			...common(GLM, "medium", "read,grep,find,ls,bash,edit,write"),
+			...common(GLM, "medium", "read,grep,find,ls,bash,edit,write,mcp__kb__query,mcp__kb__get,tool_search"),
 			"--system-prompt",
 			body("agent/agents/worker.md"),
 			"--",
@@ -318,10 +357,10 @@ describe("piArgs", () => {
 		]);
 	});
 
-	it("reviewer: Pi's system prompt, the review prompt followed by the task", () => {
+	it("reviewer: Pi's system prompt, no MCP server, the review prompt followed by the task", () => {
 		const reviewer = plan({ role: "reviewer", base: "origin/main" });
 		const message = `${expandTemplate(body("prompts/review.md"), ["origin/main"])}\n\n${TASK_HEADING}\n${task}`;
-		assert.deepEqual(piArgs(reviewer, task), [...common(KIMI, "max", "read,grep,find,ls,bash"), "--", message]);
+		assert.deepEqual(piArgs(reviewer, task), [...common(KIMI, "max", "read,grep,find,ls,bash"), "--no-mcp", "--", message]);
 		assert.equal(roleMessage(reviewer, task), message);
 	});
 
@@ -332,6 +371,13 @@ describe("piArgs", () => {
 				const tools = args[args.indexOf("--tools") + 1].split(",");
 				assert.ok(!tools.includes("edit") && !tools.includes("write"), `${role} on ${model}: ${tools}`);
 			}
+		}
+	});
+
+	it("switches MCP off exactly for the runs without the knowledge base", () => {
+		for (const role of ["scout", "planner", "worker", "reviewer"]) {
+			const run = plan({ role });
+			assert.equal(piArgs(run, task).includes("--no-mcp"), !run.knowledgeBase, role);
 		}
 	});
 

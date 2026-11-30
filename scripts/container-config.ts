@@ -2,9 +2,11 @@
  * Builds the container's view of the agent configuration; docker/Dockerfile.pi runs it after
  * scripts/link.sh.
  *
- * The knowledge base runs only on the host. MCP servers that live there, stdio commands and
- * URLs on localhost, are switched off in the container, and subagents lose the `mcp:` tools of
- * those servers instead of failing to start. Servers on other hosts stay as they are.
+ * MCP servers that live on the host, stdio commands and URLs on localhost, are switched off in the
+ * container, and subagents lose the `mcp:` tools of those servers instead of failing to start. The
+ * one exception is the allowlist below: the knowledge base (`kb`, QMD over HTTP) stays on, with
+ * localhost replaced by host.docker.internal, which docker/pi-run.sh maps to the host
+ * (--add-host=host.docker.internal:host-gateway). Servers on other hosts stay as they are.
  *
  *   node scripts/container-config.ts <agent-dir>
  */
@@ -25,6 +27,14 @@ export interface McpConfig {
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
+/** The host as the container sees it (docker/pi-run.sh). */
+export const CONTAINER_HOST = "host.docker.internal";
+/**
+ * HTTP servers on the host that the container reaches through CONTAINER_HOST; every other
+ * host-local server is switched off. Only the knowledge base (docs/tasks/qmd-kb.md, decision of
+ * 30.11.2026): the container gets nothing else from the host.
+ */
+export const CONTAINER_HOST_SERVERS: readonly string[] = ["kb"];
 
 /** Servers whose process or port exists only on the host. */
 export function isHostLocal(server: McpServer): boolean {
@@ -42,18 +52,41 @@ function serverKey(name: string): string {
 	return name.replaceAll("-", "_");
 }
 
-export function containerMcpConfig(config: McpConfig): { config: McpConfig; disabled: string[] } {
+/** A localhost URL with the host replaced by CONTAINER_HOST; undefined for any other URL. */
+export function containerUrl(url: string): string | undefined {
+	try {
+		const parsed = new URL(url);
+		if (!LOCAL_HOSTS.has(parsed.hostname)) return undefined;
+		parsed.hostname = CONTAINER_HOST;
+		return parsed.toString();
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The container's MCP servers: host-local servers switched off (`disabled`), except the HTTP
+ * servers of CONTAINER_HOST_SERVERS, which point at CONTAINER_HOST instead (`reached`).
+ */
+export function containerMcpConfig(config: McpConfig): { config: McpConfig; disabled: string[]; reached: string[] } {
 	const servers: Record<string, McpServer> = {};
 	const disabled: string[] = [];
+	const reached: string[] = [];
 	for (const [name, server] of Object.entries(config.mcpServers ?? {})) {
-		if (isHostLocal(server) && server.enabled !== false) {
+		if (!isHostLocal(server) || server.enabled === false) {
+			servers[name] = server;
+			continue;
+		}
+		const url = CONTAINER_HOST_SERVERS.includes(name) && !server.command && server.url ? containerUrl(server.url) : undefined;
+		if (url) {
+			servers[name] = { ...server, url };
+			reached.push(name);
+		} else {
 			servers[name] = { ...server, enabled: false };
 			disabled.push(name);
-		} else {
-			servers[name] = server;
 		}
 	}
-	return { config: { ...config, mcpServers: servers }, disabled };
+	return { config: { ...config, mcpServers: servers }, disabled, reached };
 }
 
 /** Name and `tools` of an agent file; `tools` accepts the comma form and the `- item` block form. */
@@ -97,8 +130,9 @@ function writeOwnCopy(path: string, content: unknown) {
 export function writeContainerConfig(weaverDir: string, agentDir: string): string[] {
 	const report: string[] = [];
 	const mcp = JSON.parse(readFileSync(join(weaverDir, "agent/mcp.json"), "utf-8")) as McpConfig;
-	const { config, disabled } = containerMcpConfig(mcp);
+	const { config, disabled, reached } = containerMcpConfig(mcp);
 	writeOwnCopy(join(agentDir, "mcp.json"), config);
+	for (const name of reached) report.push(`mcp server ${name}: reaches the host at ${config.mcpServers[name].url}`);
 	for (const name of disabled) report.push(`mcp server ${name}: disabled in the container (runs only on the host)`);
 
 	const agentsDir = join(weaverDir, "agent/agents");

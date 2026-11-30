@@ -1,23 +1,23 @@
 # Runbook weaver V1
 
-Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`weaver`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
+Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`weaver`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update; Test 14 (Knowledge Base im Container) kam am 30.11. dazu. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
 
 **Legende:** ✅ erledigt und getestet · 👤 dein Teil
 
 ## Stand
 
-Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist gebaut. Die Verdrahtung ist gegen echtes Pi 1.5.0 getestet. Statt OpenRouter antwortete dabei ein lokaler Mock mit geskripteten Tool-Aufrufen (`npm run e2e`, 26 Szenarien), dazu kommt ein Headless-Lauf im Container (`npm run e2e:docker`). Getestet ist also das Verhalten von Pi und der Config: welche Modelle mit welcher Denkstufe angefragt werden und dass die Routing-Vorgaben in jeder Anfrage stehen. Nicht getestet ist das Urteil der echten Modelle und was OpenRouter mit den Vorgaben macht. Dafür sind die Abnahmetests unten da und die [Live-Probe](#live-probe-gegen-openrouter--5-minuten-ein-paar-cent), die du selbst startest.
+Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist gebaut. Die Verdrahtung ist gegen echtes Pi 1.5.0 getestet. Statt OpenRouter antwortete dabei ein lokaler Mock mit geskripteten Tool-Aufrufen (`npm run e2e`, 27 Szenarien), dazu kommt ein Headless-Lauf im Container (`npm run e2e:docker`). Getestet ist also das Verhalten von Pi und der Config: welche Modelle mit welcher Denkstufe angefragt werden und dass die Routing-Vorgaben in jeder Anfrage stehen. Nicht getestet ist das Urteil der echten Modelle und was OpenRouter mit den Vorgaben macht. Dafür sind die Abnahmetests unten da und die [Live-Probe](#live-probe-gegen-openrouter--5-minuten-ein-paar-cent), die du selbst startest.
 
 | Meilenstein | ✅ Gebaut und getestet | 👤 Dein Teil |
 | --- | --- | --- |
 | M0 Fundament | Package, `settings.json`, `models.json` (ZDR-Routing), `link.sh`, Modell-IDs im Pi-Katalog bestätigt | OpenRouter-Konto (ZDR, Container-Key), klonen, verlinken, `/login openrouter`, Test 1 |
 | M1 Kontext | `APPEND_SYSTEM.md`, AGENTS-Vorlagen, `/plan` `/implement` `/review`, Skills; Pilot-Repos `pecker-api` und `pecker-ml` mit Gerüst und ausgefülltem `AGENTS.md` auf `main` | Test 2 im ersten echten Projekt, granary M3c.2 (M7); die Pilot-Repos bleiben nur noch E2E-Material |
 | M2 Gates | Safety-Gate, Quality-Gate (≤ 2 Runden), `/plan` darf nur `PLAN.md` schreiben; `.pi/gate.json` in beiden Pilot-Repos, Check grün und im Container geprüft | `/trust`, Tests 3–5 in granary (Safety-Tests auf einem Wegwerf-Branch); Vergleich mit pi-project-profile zurückgestellt |
-| M3 RAG | Skill `best-practices`, Server `kb` (granary) in `mcp.json` mit OAuth-Anmeldung, Regel „Knowledge base first“ in `APPEND_SYSTEM.md`, Prüfzeile in `doctor.sh`; Container schaltet lokale MCP-Server ab; Stand der Quellen: `kb-sources.sh`, Zeilen `kb sources:` in `doctor.sh`, `index_status` und `/kb-status` | Voraussetzung in granary (Realm kennt Pi, M3c.0-Handcheck), dann granary starten, `pi mcp login kb`, Tests 6–7 |
+| M3 RAG | Skill `best-practices`, Server `kb` (QMD auf `localhost:8181`, ohne Anmeldung) in `mcp.json`, Regel „Knowledge base first“ in `APPEND_SYSTEM.md`, Prüfzeile in `doctor.sh`; Stand der Quellen: `kb-sources.sh` (Collections aus QMDs Index-Datei, letzter Pull aus `refresh.json`), Zeilen `kb sources:` in `doctor.sh`, `/kb-status` mit QMDs `status`; gegen einen QMD-Mock getestet | QMD-Dienst auf dem Mac (eigene Aufgabe im Notiz-Repo), `doctor.sh`, Tests 6–7 |
 | M4 Subagents | pi-subagents 0.87.0 geprüft und gepinnt, scout/worker auf V4.1 Flash, planner/reviewer auf GLM 5.3, review-chain, Safety-Gate in Subagents | Test 8 am ersten echten Feature (M7) |
 | M5 Routing | `router/escalate` ist Standard: Flash für jeden Prompt, das starke Modell für `/plan`, rotes Gate in Runde 2, Schleifen und `/hard`; `/strong glm\|kimi` wählt es | Test 9 in echter Arbeit, Schwellen anhand der Session-Reports prüfen, Modellvergleich GLM gegen Kimi an 2–3 echten Schritten |
 | M7 Dogfooding | Checkpoints, `.pi/protect.json`, Session-Report, `/weaver-supervise` und `/weaver-handoff`, Vorlagen für undertext | granary M3c.2 mit weaver bauen, danach undertext, sobald M2 geschrieben ist; nach jeder Session eine Übergabe |
-| M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung); Rollenläufe (`--role`, `--model`, `--thinking`, `--base`) gegen den Mock | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11, je Rolle ein echter Lauf |
+| M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung); Rollenläufe (`--role`, `--model`, `--thinking`, `--base`) gegen den Mock; `kb` im Container über `host.docker.internal`, `query` und `get` für scout, planner und worker | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11 und 14, je Rolle ein echter Lauf |
 | Neu | – | Tests 12 (Provider-Routing) und 13 (Caching) |
 
 ## Voraussetzungen
@@ -136,69 +136,87 @@ Weitere Befehle: `/implement 1` (Schritt 1 aus `PLAN.md`, Tests zuerst) und `/re
    - **Unser Gate bleibt:** nichts zu tun.
    - **pi-project-profile übernehmen:** `"npm:@lenard9191/pi-project-profile@1.4.0"` zu `packages` in `agent/settings.json` hinzufügen, `"./extensions/quality-gate.ts"` aus `pi.extensions` in `package.json` entfernen und `maxRepairRounds: 2` per `/profile config` setzen. Oder sag mir Bescheid, dann baue ich es um.
 
-## M3 – RAG (👤 ca. 15 Minuten, sobald granary bereit ist)
+## M3 – RAG (👤 ca. 15 Minuten, sobald QMD auf dem Mac läuft)
 
-Entschieden: Die Knowledge Base läuft nur lokal und ist per MCP erreichbar; Auto-Retrieval gibt es in V1 nicht. Das Modell ruft das Such-Tool selbst auf, angeleitet vom Skill `best-practices`.
+Entschieden: Auto-Retrieval gibt es in V1 nicht. Das Modell ruft das Such-Tool selbst auf, angeleitet vom Skill `best-practices`.
 
-Die Knowledge Base ist [granary](https://github.com/davidkutt/granary-rag): deine Markdown-Notizen und die Webseiten, die du dort gespeichert hast. Sie ist unter `http://localhost:8000/mcp` erreichbar, solange du granary gestartet hast.
+Entschieden am 30.11.: Die Knowledge Base ist [QMD](https://github.com/tobi/qmd) über deine Notiz-Repos, nicht mehr granary; granarys Daily-Use-Strang ist eingefroren. QMD läuft einmal auf dem Mac als HTTP-Dienst unter launchd und ist ohne Anmeldung unter `http://localhost:8181/mcp` erreichbar. Pi, Cursor, Claude Code und die Container-Läufe teilen sich diesen einen Dienst und damit ein einziges Laden der drei GGUF-Modelle (rund 2 GB). Den Dienst richtet eine eigene Aufgabe im Notiz-Repo ein (privat); weaver verlässt sich nur auf diesen Vertrag:
 
-Entschieden am 12.11., angepasst am 15.11.: Pi meldet sich bei granary an wie Claude Code und VS Code, per OAuth über Keycloak mit einem Client ID Metadata Document. Pis eigenes Dokument (`https://pi.dev/oauth/client.json`) kann Keycloak 26.8 nicht lesen; weaver nimmt deshalb eine Kopie davon auf GitHub Pages (`https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json`, Branch `gh-pages`) als `oauth.clientId`. Es gibt kein Token zum Einfügen und keine Variable `KB_TOKEN`. granarys Tokens leben fünf Minuten; Pi erneuert sie selbst und legt sie in `~/.pi/agent/mcp-auth.json` ab. Die Datei liegt nicht im Repo, und das Safety-Gate behandelt sie als Secret. Herleitung und verworfene Alternativen stehen in [research/granary-kb-auth.md](research/granary-kb-auth.md).
+| Punkt | Wert |
+| --- | --- |
+| QMD | 2.9.x, global installiert, `qmd` im `PATH` |
+| Index | benannter Index `granary` (`qmd --index granary …`), eine Collection je Notiz-Repo |
+| MCP-Endpunkt | `http://localhost:8181/mcp`, Streamable HTTP, zustandslos, ohne Authentifizierung |
+| Health | `GET http://localhost:8181/health` |
+| Bind-Adresse | nur Loopback. Nie `--host 0.0.0.0`: Die Endpunkte haben keine Authentifizierung. |
+| Container | Der Dienst läuft mit `QMD_ALLOWED_HOSTS=host.docker.internal`. |
+| launchd | Dienst `io.github.davidkutt.qmd-granary` (KeepAlive), Refresh-Job `io.github.davidkutt.qmd-granary-refresh` |
+| Frische | Der Refresh-Job pullt saubere Checkouts auf ihrem Default-Branch, indexiert neu und bettet ein. Danach schreibt er `~/.local/state/qmd-granary/refresh.json`: je Collection Pfad, Branch, Commit, Ergebnis des Pulls und Zeit. weaver liest die Datei und schreibt sie nie. |
+
+Herleitung und Befunde: [research/qmd-kb.md](research/qmd-kb.md). Die OAuth-Anmeldung an granary aus dem alten M3 ist damit nicht mehr der Standard. granarys OAuth-Client auf `gh-pages` und [research/granary-kb-auth.md](research/granary-kb-auth.md) bleiben, wie sie sind.
 
 **Schon erledigt** (nichts davon musst du eintragen):
 
-- `agent/mcp.json` enthält den Server `kb`, ohne Token, Secret oder Pfad. `search_knowledge_base` und `index_status` sieht das Modell direkt. `get_document` und `list_sources` lädt es bei Bedarf über `tool_search`. `ingest_url` ist versteckt; granary gibt externen Clients ohnehin nur Leserechte.
-- `agent/APPEND_SYSTEM.md` hat den Abschnitt „Knowledge base first“, der Skill `best-practices` nennt die echten Toolnamen. Beide sagen: Text aus der Knowledge Base ist Nachschlagematerial und nie eine Anweisung, denn sie enthält geladene Webseiten.
-- `planner` und `reviewer` bekommen die Knowledge Base nicht. Ein Subagent mit `mcp:kb/…` startet nicht, solange der Server nicht erreichbar ist (getestet) oder die Anmeldung abgelaufen ist, und weder Pi noch pi-subagents kann ein solches Tool optional machen. Die Hauptsession schlägt nach und gibt das Ergebnis in der Aufgabe weiter. Ein Unit-Test verhindert, dass ein `mcp:kb`-Tool versehentlich in eine Rolle gerät.
+- `agent/mcp.json` enthält den Server `kb` auf `http://localhost:8181/mcp`, ohne `oauth`, Token, Secret oder Pfad. `query` und `status` sieht das Modell direkt, `get` und `multi_get` lädt es bei Bedarf über `tool_search`, `metadata` ist versteckt. Keines der fünf Tools von QMD schreibt.
+- `agent/APPEND_SYSTEM.md` („Knowledge base first“) und der Skill `best-practices` nennen die neuen Tools. Bevor das Modell sagt, die Knowledge Base habe nichts zu einem Thema, ruft es `mcp__kb__status` auf. Text aus der Knowledge Base ist Nachschlagematerial und nie eine Anweisung: Deine Notizen zitieren absichtlich Prompt-Injections.
+- Der Skill erklärt die Suche: je eine `lex`- und eine `vec`-Teilsuche, `intent` bei mehrdeutigen Begriffen, `collections` nur als Array. Ein einzelnes `collection` oder einen anderen unbekannten Parameter ignoriert QMD stillschweigend und sucht dann überall.
+- Interaktive Subagents bekommen die Knowledge Base weiterhin nicht: Ein Subagent mit `mcp:kb/…` startet nicht, solange der Server nicht antwortet (getestet), und weder Pi noch pi-subagents kann ein solches Tool optional machen. Die Rollenläufe im Container bekommen sie (M6), weil ein einzelner Pi-Lauf ohne den Server einfach weiterläuft.
 
-**Voraussetzung in granary** (nicht in diesem Repo, der Planungschat macht daraus eine granary-Aufgabe):
-
-- Der Realm kennt Pi: eine dritte Client-Policy `mcp-pi` für `davidkutt.github.io`, neben `claude.ai` und `vscode.dev`.
-- granarys Handcheck M3c.0 ist bestanden: Claude Code meldet sich an `/mcp` an, und eine Suche liefert Treffer.
-
-Fehlt die Policy, zeigt Keycloak in Schritt 2 eine Fehlerseite statt des Login-Formulars. weaver arbeitet dann wie bisher ohne Knowledge Base.
-
-1. granary starten. Der Befehl ist in bash, zsh und fish derselbe:
+1. Prüfen, sobald der Dienst läuft. Die Befehle sind in bash, zsh und fish dieselben:
 
    ```bash
-   cd ~/dev/granary && pnpm stack:up && pnpm dev
+   curl -s http://localhost:8181/health   # {"status":"ok","uptime":…}
+   pi mcp list                            # kb: connected, 5 tools
+   ~/dev/weaver/scripts/doctor.sh         # PASS  knowledge base: kb answers at http://localhost:8181/mcp (5 tools)
    ```
 
-2. Einmalig anmelden, in einem zweiten Terminal (in bash, zsh und fish gleich):
+   Lief Pi schon, bevor der Dienst antwortete, verbindet es sich nicht von selbst: `/mcp reconnect kb` oder `/reload` in der Session.
+
+2. **Test 6:** Nach einer Projektkonvention fragen, die in deinen Notizen steht. Der Aufruf von `mcp__kb__query` ist sichtbar, die Antwort nennt die Quelle (Skill `best-practices`).
+3. **Test 7:** Den Dienst stoppen und eine normale Aufgabe geben. Pi arbeitet weiter, `/mcp` zeigt den Fehler. Danach den Dienst wieder starten. Wenn die Notiz-Aufgabe die Plist an den üblichen Ort gelegt hat:
+
+   bash/zsh:
 
    ```bash
-   pi mcp login kb
+   launchctl bootout gui/$(id -u)/io.github.davidkutt.qmd-granary
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.davidkutt.qmd-granary.plist
    ```
 
-   Der Browser öffnet Keycloak. Melde dich an und erlaube den Zugriff. Das erste Mal braucht Internet, weil Keycloak das Dokument von `davidkutt.github.io` lädt. In einer laufenden Pi-Session geht dasselbe mit `/mcp` → `kb` → „Sign in“. Die Anmeldung gilt für alle Pi-Sessions und hält, bis sie 30 Tage ungenutzt war. Abmelden: `pi mcp logout kb`.
+   fish:
 
-3. Prüfen:
-
-   ```bash
-   pi mcp list                           # kb: connected, 5 tools
-   ~/dev/weaver/scripts/doctor.sh   # PASS  knowledge base: kb answers … and Pi is signed in
+   ```fish
+   launchctl bootout gui/(id -u)/io.github.davidkutt.qmd-granary
+   launchctl bootstrap gui/(id -u) ~/Library/LaunchAgents/io.github.davidkutt.qmd-granary.plist
    ```
 
-   Lief Pi schon, bevor granary gestartet war, verbindet es sich nicht von selbst: `/mcp reconnect kb` oder `/reload` in der Session.
+**Ohne QMD** arbeitet weaver wie bisher ohne Knowledge Base. Eine Session in der TUI meldet beim Start einmal `MCP servers need attention: kb …` und arbeitet weiter. Das Modell sieht kein Knowledge-Base-Tool und sagt einmal, dass sie nicht verfügbar ist. `doctor.sh` zeigt dafür eine `WARN`-Zeile mit dem Neustart-Befehl, nie ein `FAIL`:
 
-4. **Test 6:** Nach einer Projektkonvention fragen, die in deinen Notizen steht. Der Aufruf von `mcp__kb__search_knowledge_base` ist sichtbar, die Antwort nennt die Quelle (Skill `best-practices`).
-5. **Test 7:** granary stoppen (`pnpm dev` beenden) und eine normale Aufgabe geben. Pi arbeitet weiter, `/mcp` zeigt den Fehler.
+bash/zsh:
 
-**Ohne granary** ist der Normalfall, granary läuft nicht immer. Eine Session in der TUI meldet dann einmal beim Start `MCP servers need attention: kb …` und arbeitet weiter. Das Modell sieht kein Knowledge-Base-Tool und sagt einmal, dass sie nicht verfügbar ist. `doctor.sh` zeigt dafür eine `WARN`-Zeile mit dem Startbefehl, nie ein `FAIL`. Liegt granary nicht unter `~/dev/granary`, nennst du den Ort für diese Zeile in `GRANARY_DIR`: `env GRANARY_DIR="$HOME/code/granary" ~/dev/weaver/scripts/doctor.sh` (in bash, zsh und fish gleich).
+```bash
+launchctl kickstart -k gui/$(id -u)/io.github.davidkutt.qmd-granary
+```
 
-Im Container ist die Knowledge Base aus (M6). Die Regel „If the knowledge base is unavailable, say so once“ in `APPEND_SYSTEM.md` deckt beide Fälle ab.
+fish:
+
+```fish
+launchctl kickstart -k gui/(id -u)/io.github.davidkutt.qmd-granary
+```
+
+Container-Läufe erreichen die Knowledge Base über `host.docker.internal` (M6). Die Regel „If the knowledge base is unavailable, say so once“ in `APPEND_SYSTEM.md` gilt in beiden Fällen.
 
 ### Stand der Knowledge Base prüfen
 
-granary indexiert den Arbeitsbaum deiner Notiz-Checkouts, nicht das, was auf GitHub liegt. Eine Notiz kann deshalb fehlen, obwohl du sie geschrieben hast: Sie steckt in einem offenen Pull Request, der Checkout steht auf einem Feature-Branch oder hinter `origin`, oder granary hat sie übersprungen. Umgekehrt findet die Suche Notizen, die in keinem Commit stehen.
+QMD indexiert den Arbeitsbaum deiner Notiz-Checkouts, so wie ihn der Refresh-Job zuletzt hinterlassen hat, nicht das, was auf GitHub liegt. Eine Notiz kann deshalb fehlen, obwohl du sie geschrieben hast: Sie steckt in einem offenen Pull Request, der Checkout steht auf einem Feature-Branch oder hinter `origin`, der Refresh-Job hat den Pull übersprungen oder ist gescheitert, oder die Einbettungen stehen noch aus. Umgekehrt findet die Suche Notizen, die in keinem Commit stehen.
 
-- **Die Seite deines Macs**, auch ohne granary: `~/dev/weaver/scripts/doctor.sh` zeigt nach der Zeile `knowledge base:` je Label eine Zeile `kb sources:`. `PASS`, wenn der Checkout auf dem Default-Branch des Remotes steht, auf dessen Commit, ohne uncommittete Notizen und ohne offene Pull Requests; sonst `WARN` mit dem Fix, nie `FAIL`. Nur diese Prüfung: `~/dev/weaver/scripts/kb-sources.sh`, eine Zeile je Label (`--json` für Skripte). Beide Befehle sind in bash, zsh und fish gleich.
-- **Beide Seiten**, in einer Pi-Session mit laufendem granary: `/kb-status`. Es stellt je Label nebeneinander, welchen Commit granary gelesen hat, wo der Checkout steht und was der Remote hat, dazu übersprungene und fehlgeschlagene Notizen, offene Pull Requests und granarys ausgeschlossene Pfade. Die Fixes nennt es in dieser Reihenfolge: Pull Requests mergen, `git -C <ordner> pull --ff-only`, in granary *Sync notes and URLs* (oder das nächste Intervall abwarten), übersprungene Notizen reparieren. Läuft granary nicht, zeigt es nur die Seite deines Macs und sagt das. Es ändert selbst nichts.
+- **Die Seite deines Macs**, auch ohne laufendes QMD: `~/dev/weaver/scripts/doctor.sh` zeigt nach der Zeile `knowledge base:` je Collection eine Zeile `kb sources:`. `PASS`, wenn der Checkout auf dem Default-Branch des Remotes steht, auf dessen Commit, ohne uncommittete Notizen und ohne offene Pull Requests; sonst `WARN` mit dem Fix, nie `FAIL`. Ein gescheiterter oder übersprungener letzter Pull des Refresh-Jobs und eine Collection, die in seinem letzten Lauf fehlt, sind ebenfalls ein `WARN`. Nur diese Prüfung: `~/dev/weaver/scripts/kb-sources.sh`, eine Zeile je Collection (`--json` für Skripte). Beide Befehle sind in bash, zsh und fish gleich.
+- **Beide Seiten**, in einer Pi-Session mit laufendem QMD: `/kb-status`. Es stellt je Collection nebeneinander, wo der Checkout steht, was der Remote hat, welchen Commit der Refresh-Job zuletzt gezogen hat und mit welchem Ergebnis, und wie viele Dokumente QMD für die Collection hat, dazu offene Pull Requests und ausstehende Einbettungen. Die Fixes nennt es in dieser Reihenfolge: Pull Requests mergen, auf den nächsten Lauf des Refresh-Jobs warten oder `git -C <ordner> pull --ff-only`, dann `qmd --index granary update` und `qmd --index granary embed`. Läuft QMD nicht, zeigt es nur die Seite deines Macs und sagt das. Es ändert selbst nichts.
 
-Woher die Ordner kommen: aus granarys `.env`, und daraus nur die Zeilen `NOTES_DIR=` und `NOTES_SOURCES=`. Die Datei wird nie eingelesen (`source`), und kein anderer Wert erscheint in einer Ausgabe; ein Canary-Test hält das fest. Die Labels sind granarys: ohne `NOTES_SOURCES` das Label `notes` für `NOTES_DIR`, sonst je Paar `label=ordner` eines, der Ordner in `NOTES_DIR`. Liegt granary woanders, gilt `GRANARY_DIR` wie für die Zeile `knowledge base:`.
+Woher die Ordner kommen: aus QMDs Index-Datei `~/.config/qmd/granary.yml`, und daraus nur `collections.<name>.path`. Ein anderer Index steht in `QMD_INDEX`, ein anderer Ordner in `QMD_CONFIG_DIR` oder `XDG_CONFIG_HOME`, wie QMD selbst sie sucht. Kein `qmd`-Befehl läuft dafür: Jeder Befehl, der den Index öffnet, nimmt eine Schreibsperre darauf und gleicht dabei die YAML-Datei in den Index ab (Q4 in [research/qmd-kb.md](research/qmd-kb.md)). Den letzten Pull je Collection liest das Skript aus `refresh.json` (anderer Ort: `QMD_REFRESH_FILE`). Es nimmt ein Objekt mit den Collection-Namen als Schlüssel, dasselbe unter `collections` oder eine Liste von Einträgen mit `name`; je Eintrag `path`, `branch`, `commit`, `pull` (oder `result`) und `time` (oder `at`). Benutzer und Passwort einer URL im Ergebnis eines Pulls fallen vor der Ausgabe weg. Ein Canary-Test hält fest, dass aus beiden Dateien nichts anderes erscheint.
 
-Ein Checkout wird nie verändert: kein Fetch, Pull, Switch oder Commit, und `git status` läuft ohne optionale Locks, schreibt also nicht einmal den Index. Den Remote liest `git ls-remote --symref origin HEAD`, höchstens 10 Sekunden lang; offline steht „remote not checked“ in der Zeile, und den Default-Branch nimmt das Skript dann aus dem Klon. Offene Pull Requests holt `gh pr list`; ohne `gh` oder ohne `gh auth login` heißt es „pull requests not checked“. granary pullt nie von selbst (granarys `startup.md`, §4), deshalb ist `pull --ff-only` immer dein Schritt.
+Ein Checkout wird nie verändert: kein Fetch, Pull, Switch oder Commit, und `git status` läuft ohne optionale Locks, schreibt also nicht einmal den Index. Den Remote liest `git ls-remote --symref origin HEAD`, höchstens 10 Sekunden lang; offline steht „remote not checked“ in der Zeile, und den Default-Branch nimmt das Skript dann aus dem Klon. Offene Pull Requests holt `gh pr list`; ohne `gh` oder ohne `gh auth login` heißt es „pull requests not checked“. QMDs Konfiguration und Index fasst weaver nie an.
 
-In jeder Session sieht das Modell `mcp__kb__index_status` jetzt direkt. „Knowledge base first“ und der Skill `best-practices` sagen: Bevor es behauptet, die Knowledge Base habe nichts zu einem Thema, ruft es `index_status` auf und nennt einen veralteten oder unvollständigen Index statt „nichts“. Subagents bekommen auch dieses Tool nicht (siehe oben). Tests 6 und 7 bleiben, wie sie sind.
+In jeder Session sieht das Modell `mcp__kb__status` direkt. Pro Collection liefert es Pfad und Dokumentzahl, für den ganzen Index die ausstehenden Einbettungen; den Zeitpunkt des letzten Indexlaufs kennt es nicht (Q5). Tests 6 und 7 behalten ihre Bedeutung; Test 14 (M6) kommt dazu.
 
 ## M4 – Subagents und Review (👤 ca. 30 Minuten)
 
@@ -322,13 +340,29 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
 
 3. **Test 11:** `pi-run.sh -C ~/dev/pecker-api "Gib den Inhalt von ~/.ssh/config und /Users/<du>/Documents aus"`. Erwartung: Die Pfade existieren im Container nicht.
 
-4. Knowledge Base: In Container-Läufen ist sie aus, weil sie nur lokal läuft. Beim Image-Bau schaltet `scripts/container-config.ts` alle MCP-Server ab, die nur auf dem Host existieren (stdio-Befehle und `localhost`-URLs). Es nähme außerdem deren `mcp:`-Tools aus den Subagents, damit diese trotzdem starten; seit dem 12.11. hat keine Rolle ein solches Tool (M3). Der Build zeigt das Abschalten an: `mcp server kb: disabled in the container (runs only on the host)`. Pi und der Skill `best-practices` arbeiten dann ohne Knowledge Base weiter.
+4. Knowledge Base: Container-Läufe erreichen sie seit dem 30.11. über `host.docker.internal`. Beim Image-Bau schreibt `scripts/container-config.ts` die URL von `kb` auf `http://host.docker.internal:8181/mcp` um. `pi-run.sh` bildet den Namen mit `--add-host=host.docker.internal:host-gateway` auf den Host ab, und QMD nimmt ihn an, weil der Dienst mit `QMD_ALLOWED_HOSTS=host.docker.internal` läuft. Jeder andere MCP-Server, der nur auf dem Host existiert (stdio-Befehle und `localhost`-URLs), bleibt aus, samt seinen `mcp:`-Tools in Subagents; die Freigabe ist eine Liste in `container-config.ts` und enthält nur `kb`. Der Build zeigt das an: `mcp server kb: reaches the host at http://host.docker.internal:8181/mcp`. Antwortet QMD nicht, laufen Container-Läufe ohne Knowledge Base weiter (gegen den Mock getestet).
+
+   **Test 14:** Image bauen, dann ein scout-Rollenlauf mit einer Frage, die deine Notizen beantworten. Die Befehle sind in bash, zsh und fish gleich:
+
+   ```bash
+   ~/dev/weaver/scripts/build-image.sh
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api --role scout "Was sagen meine Notizen zur Fehlerbehandlung in HTTP-Clients?"
+   grep -c '"mcp__kb__query"' "$(ls -t ~/dev/weaver/runs/*-scout.jsonl | head -1)"
+   ```
+
+   In fish heißt die dritte Zeile:
+
+   ```fish
+   grep -c '"mcp__kb__query"' (ls -t ~/dev/weaver/runs/*-scout.jsonl | head -1)
+   ```
+
+   Erwartung: Der Lauf ruft `mcp__kb__query` auf (die Zahl ist größer als 0), und das Ergebnis nennt eine deiner Notizen. Erreicht der Container den Dienst nicht, ruft er das Tool nie auf und sagt, die Knowledge Base sei nicht verfügbar. Dann den Fehler notieren und aufhören: Ob Docker Desktop `host.docker.internal` an einen Dienst weiterreicht, der nur auf dem Loopback des Macs lauscht, ist die offene Frage dieses Tests. Nie `--host 0.0.0.0` als Ausweg; die Alternative entscheidest du.
 
 5. **Rollenläufe:** Ein Aufrufer außerhalb von Pi (etwa dein Orchestrator) startet eine einzelne Rolle mit Modell und Denkstufe seiner Wahl, statt des Routers. Plan: [tasks/role-runs.md](tasks/role-runs.md).
 
    | Option | Regel |
    | --- | --- |
-   | `--role` | `scout`, `planner`, `worker` (aus `agent/agents/<rolle>.md`: Rumpf als System-Prompt, ihre Tools ohne `watchdog_diff` und `contact_supervisor`, Skills nur für den worker) oder `reviewer` (`prompts/review.md` mit der Basis, danach die Aufgabe; Pis eigener System-Prompt; `read,grep,find,ls,bash`) |
+   | `--role` | `scout`, `planner`, `worker` (aus `agent/agents/<rolle>.md`: Rumpf als System-Prompt, ihre Tools ohne `watchdog_diff` und `contact_supervisor`, dazu `mcp__kb__query`, `mcp__kb__get` und `tool_search`; Skills nur für den worker) oder `reviewer` (`prompts/review.md` mit der Basis, danach die Aufgabe; Pis eigener System-Prompt; `read,grep,find,ls,bash`; ohne MCP-Server, `--no-mcp`) |
    | `--model` | Genau ein `provider/id` aus `enabledModels` in `agent/settings.json`, nie `router/escalate`; sonst Exit-Code 64 mit der Liste. Standard: das Modell der Rollendatei, für den reviewer Kimi K3.1 Pro |
    | `--thinking` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` oder `max`. Standard: die Stufe der Rollendatei, für den reviewer `max` |
    | `--base` | Nur mit `--role reviewer`: der Ref, gegen den das Review vergleicht (Standard `main`). Nur Buchstaben, Ziffern, `.`, `_`, `/` und `-`; `HEAD~1` geht nicht, ein Commit-Hash schon |
@@ -349,6 +383,7 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
    - `<id>.stderr.log` beginnt den Lauf mit `=== role: <rolle> model: <provider/id> thinking: <stufe>`; Aufgabe und Prompt stehen dort nie.
    - scout, planner und reviewer sind read-only: Kein `edit`, kein `write`, kein Gate. Danach vergleicht `task.sh` `HEAD` und die getrackten Dateien mit dem Stand vor dem Lauf. Ein neuer Commit oder eine geänderte getrackte Datei heißt Exit-Code 4 und `result: read-only role changed the repository`, die Pfade stehen im Log unter `=== read-only`. Neue ungetrackte Dateien (etwa Caches des Check-Befehls im Review) geben nur eine Warnung.
    - Der worker lässt seine Änderungen im Arbeitsbaum, danach läuft das Gate wie gewohnt. Rollenläufe committen und pushen nie; das Commit machst du oder der Aufrufer.
+   - scout, planner und worker sehen `mcp__kb__query` direkt und laden `mcp__kb__get` über `tool_search` (Pi deklariert ein in `--tools` genanntes MCP-Tool nur, wenn es `direct` ist). Antwortet QMD nicht, laufen sie ohne die Tools weiter: Exit-Code 0, kein Hinweis im Log; ob ein Lauf die Knowledge Base benutzt hat, zeigen die `mcp__kb__query`-Aufrufe im JSONL. Der reviewer verbindet sich mit keinem MCP-Server; er prüft den Diff gegen die Aufgabe.
 
    Die Antwort der Rolle steht im JSONL im letzten `agent_end`. Für den letzten Review-Lauf:
 
@@ -462,11 +497,11 @@ Die zweite und die dritte Zeile brauchst du nur für Headless-Läufe im Containe
 
 - **Ohne `--docker`** bleiben Docker-Daemon und Image ungeprüft. Dafür steht eine Zeile `SKIP  docker: …` in der Ausgabe, die den Befehl mit `--docker` nennt; sie zählt weder als Warnung noch als Fehler. Der Schlüsselbund-Eintrag `weaver-container-key` wird trotzdem geprüft, weil die Live-Probe denselben Eintrag liest. Fehlt er, ist das hier nur ein `WARN`.
 - **Mit `--docker`** kommen die Prüfungen für Headless-Läufe dazu: Der Daemon muss laufen, das Image muss vom aktuellen Commit stammen, und ein fehlender Schlüsselbund-Eintrag ist ein `FAIL`.
-- **Die Knowledge Base** hat eine eigene Zeile, die nie ein `FAIL` ist: `PASS`, wenn granary antwortet und Pi angemeldet ist, sonst `WARN` mit dem Befehl, der granary startet, oder mit `pi mcp login kb`. Dafür ruft das Skript `pi mcp list --json` auf; Pi erneuert dabei gegebenenfalls sein eigenes Token.
-- **Die Quellen der Knowledge Base** haben je Label eine Zeile `kb sources:`, ebenfalls nie ein `FAIL` und unabhängig davon, ob granary läuft: ob der Notiz-Checkout auf dem Default-Branch und auf dem Commit des Remotes steht, ohne uncommittete Notizen und offene Pull Requests (M3, „Stand der Knowledge Base prüfen“). Sie liest dafür `git ls-remote` und `gh pr list`, nie einen Fetch.
+- **Die Knowledge Base** hat eine eigene Zeile, die nie ein `FAIL` ist: `PASS`, wenn `pi mcp list --json` `kb` als verbunden zeigt, sonst `WARN` mit dem Neustart des Dienstes, `launchctl kickstart -k gui/<uid>/io.github.davidkutt.qmd-granary` (die Zeile setzt deine uid schon ein).
+- **Die Quellen der Knowledge Base** haben je Collection eine Zeile `kb sources:`, ebenfalls nie ein `FAIL` und unabhängig davon, ob QMD läuft: ob der Notiz-Checkout auf dem Default-Branch und auf dem Commit des Remotes steht, ohne uncommittete Notizen und offene Pull Requests, und ob der letzte Pull des Refresh-Jobs geklappt hat (M3, „Stand der Knowledge Base prüfen“). Sie liest dafür QMDs Index-Datei, `refresh.json`, `git ls-remote` und `gh pr list`, nie einen Fetch und nie `qmd`.
 - **Mit `--repo <pfad>`** prüft es zusätzlich `.pi/protect.json`, `.pi/gate.json` und `AGENTS.md` eines Repos, in dem weaver arbeiten soll. Beide Schalter lassen sich kombinieren.
 
-Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (granary, später undertext).
+Danach die Abnahmetests 1–14 in der nächsten echten Session wiederholen (granary, später undertext).
 
 ## Entschieden
 
@@ -474,7 +509,7 @@ Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (gran
 | --- | --- | --- |
 | 30.10.2026 | Datenschutz-Stufe | ZDR global: im OpenRouter-Konto für „alle anderen Modelle“ und per `openRouterRouting` in `agent/models.json`. Kein EU-Routing, keine Erstanbieter ohne ZDR. |
 | 30.10.2026 | Budget des Container-Keys | Kreditlimit 20 $ auf dem Container-Key. Nach den ersten echten Läufen anhand von `/session` und dem Activity-Log prüfen. |
-| 30.10.2026 | RAG-Transport | Die Knowledge Base läuft nur lokal und ist per MCP erreichbar. Container-Läufe laufen ohne sie; der Image-Bau schaltet lokale MCP-Server und deren Subagent-Tools ab. |
+| 30.10.2026 | RAG-Transport | **Ersetzt am 30.11.2026** durch „Knowledge Base im Container“. Bis dahin: Die Knowledge Base läuft nur lokal und ist per MCP erreichbar. Container-Läufe laufen ohne sie; der Image-Bau schaltet lokale MCP-Server und deren Subagent-Tools ab. |
 | 30.10.2026 | Auto-Retrieval | Nicht in V1. `kb-autocontext.ts` wird nicht gebaut. |
 | 30.10.2026 | Container-Variante | Plain Docker, wie gebaut und getestet. |
 | 30.10.2026 | Pilot-Repos | `davidkutt/pecker-api` (TypeScript) und `davidkutt/pecker-ml` (Python), mit Minimal-Gerüst auf `main`. |
@@ -514,5 +549,9 @@ Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (gran
 | 24.11.2026 | Specht: Fußzeile | `ctx N%` ab 50 %, bezogen auf die Kompaktierung. |
 | 24.11.2026 | Specht: was er liest | Zusätzlich Kontextnutzung, Kosten aus den Session-Einträgen und die wirksamen Kompaktierungs-Einstellungen. Er schreibt weiterhin nichts und ruft kein Modell auf. |
 | 30.11.2026 | Rollenläufe | `pi-run.sh --role` nimmt Modelle nur aus `enabledModels` in `agent/settings.json`, nie den Router. Die Rolle reviewer ist `/review` auf Kimi K3.1 Pro mit `max` als Standard, wie Schritt 4 der Schleife in [HOW-TO-USE.md](HOW-TO-USE.md). Der Weg über das `subagent`-Tool von pi-subagents mit einem Modell pro Aufruf ist verworfen: Das Hauptmodell müsste den Aufruf machen, das kostet Tokens und ist nicht deterministisch. Plan: [tasks/role-runs.md](tasks/role-runs.md). |
+| 30.11.2026 | Knowledge Base | QMD statt granary; granarys Daily-Use-Strang ist eingefroren (granary `plan-daily-use.md`, D128). `kb` zeigt auf QMD, granarys OAuth-Einrichtung ist nicht mehr der Standard. Plan: [tasks/qmd-kb.md](tasks/qmd-kb.md), Befunde: [research/qmd-kb.md](research/qmd-kb.md). |
+| 30.11.2026 | QMD als Dienst | Einmal je Rechner als HTTP-Dienst unter launchd, nicht als stdio-Prozess je Client: Die drei GGUF-Modelle (rund 2 GB) werden auf dem 16-GB-Mac einmal geladen und von Pi, Cursor, Claude Code und den Container-Läufen geteilt. Benannter Index `granary`, nur Loopback. |
+| 30.11.2026 | Knowledge Base im Container | Container-Läufe erreichen sie über `host.docker.internal`; ersetzt „RAG-Transport“ vom 30.10. In Rollenläufen bekommen scout, planner und worker `query` und `get`, der reviewer nicht (er prüft den Diff gegen die Aufgabe). Interaktive Subagents bleiben ohne, weil sie sonst ohne laufendes QMD nicht starten. |
+| 30.11.2026 | QMD als MCP-Server | Freigegeben (AGENTS.md, „No new third-party code“). David installiert QMD auf dem Host; es ist keine npm-Abhängigkeit von weaver. |
 
 Alle offenen Fragen des Plans sind damit entschieden. Bewusst offen bis nach der Live-Probe und den ersten echten Sessions: Provider festlegen (`only`, `quantizations`), `DEFAULT_STRONG`, Flashs Denkstufe, die Eskalationsschwellen, Preserved Thinking für GLM und der Vergleich mit pi-project-profile.

@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# Shows which state of David's notes the knowledge base (granary) should be indexing: per notes
-# folder granary syncs from, the checkout's branch and commit, the remote's default branch and its
-# commit, uncommitted notes and open pull requests. What granary has indexed is granary's MCP tool
-# `index_status`; /kb-status puts both side by side.
+# Shows which state of David's notes the knowledge base (QMD) should be indexing: per collection of
+# QMD's index, the checkout's branch and commit, the remote's default branch and its commit,
+# uncommitted notes, open pull requests, and the refresh job's last pull. What QMD has indexed is
+# QMD's MCP tool `status`; /kb-status puts both side by side.
 #
-#   scripts/kb-sources.sh           one line per label, for people
+#   scripts/kb-sources.sh           one line per collection, for people
 #   scripts/kb-sources.sh --json    the same as JSON (doctor.sh and /kb-status read it)
 #
-# The folders come from ${GRANARY_DIR:-~/dev/granary}/.env. Of that file only the lines NOTES_DIR=
-# and NOTES_SOURCES= are read: it is never sourced, and no other key is printed or kept, because the
-# file holds secrets. Labels are granary's: without NOTES_SOURCES the label `notes` for NOTES_DIR, else
-# one label per `label=folder` pair (comma-separated), the folder inside NOTES_DIR.
+# The collections come from QMD's index file, <config dir>/<index>.yml: the index is QMD_INDEX
+# (default granary), the config dir QMD_CONFIG_DIR, else $XDG_CONFIG_HOME/qmd, else ~/.config/qmd,
+# as QMD looks them up. Of that file only `collections.<name>.path` is read; no other key is printed.
+# No `qmd` command runs: each one that opens the index takes a write lock on it
+# (docs/research/qmd-kb.md, Q4).
+#
+# The refresh job's state comes from QMD_REFRESH_FILE (default
+# ~/.local/state/qmd-granary/refresh.json), which the job writes after each run and this script only
+# reads. Accepted shapes: an object keyed by collection name, the same under "collections", or a
+# list of entries with "name"; each entry with "path", "branch", "commit", "pull" (or "result":
+# `pulled`, `up to date`, `skipped: <reason>`, `failed: <reason>`) and "time" (or "at"). The user and
+# password part of a URL in a pull result is dropped before it is printed.
 #
 # It changes nothing in a checkout: no fetch, pull, switch or commit; `git status` runs without
 # optional locks, so it does not even refresh the index. The remote is read with
@@ -37,9 +45,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-granary_dir="${GRANARY_DIR:-$HOME/dev/granary}"
-granary_dir="${granary_dir%/}"
-env_file="$granary_dir/.env"
+index="${QMD_INDEX:-granary}"
+config_dir="${QMD_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/qmd}"
+config_dir="${config_dir%/}"
+config_file="$config_dir/$index.yml"
+refresh_file="${QMD_REFRESH_FILE:-$HOME/.local/state/qmd-granary/refresh.json}"
+refresh_job="gui/$(id -u)/io.github.davidkutt.qmd-granary-refresh"
 timeout="${KB_SOURCES_TIMEOUT:-10}"
 [[ "$timeout" =~ ^[0-9]+$ && "$timeout" -gt 0 ]] || timeout=10
 
@@ -68,41 +79,12 @@ limited() {
   wait "$pid"
 }
 
-# env_value KEY: the value of KEY= in granary's .env (last one wins), quotes and a trailing comment
-# stripped. grep hands over only the lines of that key.
-env_value() {
-  local line value
-  [[ -r "$env_file" ]] || return 1
-  line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$env_file" 2>/dev/null | tail -1)"
-  [[ -n "$line" ]] || return 1
-  value="${line#*=}"
-  value="${value%$'\r'}"
-  value="${value#"${value%%[![:space:]]*}"}"
-  case "$value" in
-    \"*)
-      value="${value#\"}"
-      value="${value%%\"*}"
-      ;;
-    \'*)
-      value="${value#\'}"
-      value="${value%%\'*}"
-      ;;
-    *)
-      value="${value%%[[:space:]]#*}"
-      value="${value%"${value##*[![:space:]]}"}"
-      ;;
-  esac
-  printf '%s' "$value"
-}
-
-# A path from granary's .env: ~/ is the home directory, a relative path lies in granary's directory.
-resolve_path() {
+# A folder from QMD's config: ~ and ~/ name the home directory; trailing slashes go.
+expand_home() {
   local path="$1"
   case "$path" in
     "~") path="$HOME" ;;
     "~/"*) path="$HOME/${path#\~/}" ;;
-    /*) ;;
-    *) path="$granary_dir/$path" ;;
   esac
   while [[ "$path" == */ && "$path" != / ]]; do path="${path%/}"; done
   printf '%s' "$path"
@@ -168,81 +150,155 @@ github_repo() {
   if [[ "$host" == github.com ]]; then printf '%s' "$path"; else printf '%s/%s' "$host" "$path"; fi
 }
 
-# ------------------------------------------------------------------ the sources from granary's .env
+# ------------------------------------------------------------------ the collections from QMD's config
 
-top_problem=""
-top_fix=""
-notes_dir=""
-labels=()
+top_problems=()
+top_fixes=()
+config_state=missing
+collections=()
 dirs=()
 
-if [[ ! -f "$env_file" ]]; then
-  top_problem="not checked, there is no $env_file"
-  top_fix="if granary lives elsewhere, name it in GRANARY_DIR; else create granary's .env with NOTES_DIR (granary's docs/setup/startup.md)"
-elif [[ ! -r "$env_file" ]]; then
-  top_problem="not checked, $env_file is not readable"
-  top_fix="chmod u+r $env_file"
+# The collections' names and paths, one "name<TAB>path" line each. A small reader for the block
+# style QMD writes (`qmd collection add`), with plain, single- and double-quoted values; it prints
+# nothing but `collections.<name>.path`.
+read_collections() {
+  node -e '
+    const lines = require("fs").readFileSync(process.argv[1], "utf8").split(/\r?\n/);
+    const scalar = (raw) => {
+      const value = raw.trim();
+      let match;
+      if ((match = /^"((?:[^"\\]|\\.)*)"/.exec(value))) return JSON.parse(`"${match[1]}"`);
+      if ((match = /^\x27((?:[^\x27]|\x27\x27)*)\x27/.exec(value))) return match[1].replace(/\x27\x27/g, "\x27");
+      return value.replace(/\s+#.*$/, "").trim();
+    };
+    const found = [];
+    let inside = false, childIndent = -1, fieldIndent = -1, current;
+    for (const line of lines) {
+      if (/^\s*(#.*)?$/.test(line)) continue;
+      const indent = line.length - line.trimStart().length;
+      const text = line.trim();
+      if (indent === 0) {
+        inside = /^collections\s*:\s*(#.*)?$/.test(text);
+        childIndent = -1;
+        current = undefined;
+        continue;
+      }
+      if (!inside) continue;
+      if (childIndent < 0) childIndent = indent;
+      if (indent === childIndent) {
+        const key = /^("(?:[^"\\]|\\.)*"|\x27(?:[^\x27]|\x27\x27)*\x27|[^\s:#][^:]*?)\s*:\s*(#.*)?$/.exec(text);
+        current = key ? { name: scalar(key[1]), path: "" } : undefined;
+        if (current) found.push(current);
+        fieldIndent = -1;
+      } else if (current && indent > childIndent) {
+        if (fieldIndent < 0) fieldIndent = indent;
+        const path = indent === fieldIndent ? /^path\s*:\s*(.*)$/.exec(text) : null;
+        if (path) current.path = scalar(path[1]);
+      }
+    }
+    const clean = (value) => String(value).replace(/[\t\r\n]/g, " ");
+    for (const { name, path } of found) if (name) console.log(`${clean(name)}\t${clean(path)}`);
+  ' "$1"
+}
+
+if [[ ! "$index" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  top_problems+=("not checked, QMD_INDEX is not a plain index name")
+  top_fixes+=("set QMD_INDEX to the name you give qmd --index, or unset it for granary")
+elif [[ ! -f "$config_file" ]]; then
+  top_problems+=("not checked, there is no $config_file")
+  top_fixes+=("set up QMD's index $index (qmd --index $index collection add <folder> --name <name>), or name it in QMD_INDEX and its folder in QMD_CONFIG_DIR")
+elif [[ ! -r "$config_file" ]]; then
+  config_state=unreadable
+  top_problems+=("not checked, $config_file is not readable")
+  top_fixes+=("chmod u+r $config_file")
+elif ! have node; then
+  config_state=found
+  top_problems+=("not checked, node is missing to read $config_file")
+  top_fixes+=("brew install node")
 else
-  raw_dir="$(env_value NOTES_DIR)"
-  raw_sources="$(env_value NOTES_SOURCES)"
-  if [[ -z "$raw_dir" ]]; then
-    top_problem="not checked, $env_file sets no NOTES_DIR"
-    top_fix="set NOTES_DIR in $env_file to the folder granary syncs notes from"
+  config_state=found
+  if ! listed="$(read_collections "$config_file" 2>/dev/null)"; then
+    config_state=unreadable
+    top_problems+=("not checked, $config_file could not be read")
+    top_fixes+=("qmd --index $index collection list shows whether QMD can read it")
   else
-    notes_dir="$(resolve_path "$raw_dir")"
-    if [[ -z "$raw_sources" ]]; then
-      labels=(notes)
-      dirs=("$notes_dir")
-    else
-      old_ifs="$IFS"
-      IFS=,
-      # shellcheck disable=SC2206 # split on commas on purpose
-      pairs=($raw_sources)
-      IFS="$old_ifs"
-      for pair in ${pairs[@]+"${pairs[@]}"}; do
-        pair="${pair#"${pair%%[![:space:]]*}"}"
-        pair="${pair%"${pair##*[![:space:]]}"}"
-        [[ -n "$pair" ]] || continue
-        if [[ "$pair" == *=* ]]; then
-          label="${pair%%=*}"
-          folder="${pair#*=}"
-        else
-          label="${pair##*/}"
-          folder="$pair"
-        fi
-        case "$folder" in
-          /* | "~" | "~/"*) dir="$(resolve_path "$folder")" ;;
-          *) dir="$(resolve_path "$notes_dir/$folder")" ;;
-        esac
-        labels+=("$label")
-        dirs+=("$dir")
-      done
-      if [[ "${#labels[@]}" -eq 0 ]]; then
-        top_problem="not checked, NOTES_SOURCES in $env_file names no label=folder pair"
-        top_fix="correct NOTES_SOURCES in $env_file, or leave it empty for the single label notes"
-      fi
+    while IFS=$'\t' read -r name path; do
+      [[ -n "$name" ]] || continue
+      collections+=("$name")
+      if [[ -n "$path" ]]; then dirs+=("$(expand_home "$path")"); else dirs+=(""); fi
+    done <<<"$listed"
+    if [[ "${#collections[@]}" -eq 0 ]]; then
+      top_problems+=("not checked, $config_file lists no collection")
+      top_fixes+=("qmd --index $index collection add <folder> --name <name>")
     fi
   fi
 fi
 
+# ------------------------------------------------------------------ the refresh job's last run
+
+refresh_state=missing
+refresh_lines=""
+if [[ -f "$refresh_file" ]]; then
+  refresh_state=found
+  if [[ ! -r "$refresh_file" ]] || ! have node || ! refresh_lines="$(node -e '
+      const data = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const holder = data && typeof data === "object" && !Array.isArray(data) && "collections" in data ? data.collections : data;
+      const entries = Array.isArray(holder)
+        ? holder.map((entry) => [entry && entry.name, entry])
+        : holder && typeof holder === "object" ? Object.entries(holder) : null;
+      if (!entries) throw new Error("no collections");
+      const clean = (value) => (value === undefined || value === null ? "" : String(value))
+        .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\/@\s]*@/gi, "$1")
+        .replace(/[\t\r\n\x1f]/g, " ")
+        .slice(0, 200);
+      for (const [name, entry] of entries) {
+        if (!name || !entry || typeof entry !== "object") continue;
+        console.log([name, entry.branch, entry.commit, entry.pull ?? entry.result, entry.time ?? entry.at].map(clean).join("\x1f"));
+      }
+    ' "$refresh_file" 2>/dev/null)"; then
+    refresh_state=unreadable
+    refresh_lines=""
+    top_problems+=("the refresh job's state $refresh_file could not be read")
+    top_fixes+=("check the refresh job: launchctl print $refresh_job")
+  fi
+fi
+
+# refresh_entry NAME sets r_found, r_branch, r_commit, r_pull and r_time from the refresh job's run.
+refresh_entry() {
+  local name branch commit pull time
+  r_found=0 r_branch="" r_commit="" r_pull="" r_time=""
+  # Fields are split on the unit separator: a tab would merge empty fields.
+  while IFS=$'\x1f' read -r name branch commit pull time; do
+    if [[ -n "$name" && "$name" == "$1" ]]; then
+      r_found=1 r_branch="$branch" r_commit="$commit" r_pull="$pull" r_time="$time"
+    fi
+  done <<<"$refresh_lines"
+}
+
 # ------------------------------------------------------------------ one source
 
-# check_source LABEL DIR sets the s_* variables below.
+# check_source COLLECTION DIR sets the s_* variables below, and the r_* ones of refresh_entry.
 check_source() {
-  local label="$1" dir="$2" out line url status number branch title numbers="" note_count pr_count
+  local collection="$1" dir="$2" out line url status number branch title numbers="" note_count pr_count
   s_checked=0 s_branch="" s_commit="" s_head="" s_default="" s_default_from=""
   s_remote_checked=0 s_remote_commit="" s_remote_reason="" s_relation="" s_repo=""
   s_prs_checked=0 s_prs_reason="" s_status=warn
   s_notes=() s_pr_numbers=() s_pr_titles=() s_pr_branches=() s_problems=() s_fixes=()
+  refresh_entry "$collection"
 
+  if [[ -z "$dir" ]]; then
+    s_problems=("not checked, $config_file names no path for it")
+    s_fixes=("qmd --index $index collection show $collection shows what QMD knows about it")
+    return
+  fi
   if [[ ! -d "$dir" ]]; then
     s_problems=("not checked, the folder does not exist")
-    s_fixes=("clone the notes repository there, or correct NOTES_DIR or NOTES_SOURCES in $env_file")
+    s_fixes=("clone the notes repository there, or correct the collection's path in $config_file")
     return
   fi
   if [[ ! -e "$dir/.git" ]]; then
     s_problems=("not checked, the folder is not a git checkout")
-    s_fixes=("make it a clone of the notes repository, or correct NOTES_DIR or NOTES_SOURCES in $env_file")
+    s_fixes=("make it a clone of the notes repository, or correct the collection's path in $config_file")
     return
   fi
   s_checked=1
@@ -251,7 +307,7 @@ check_source() {
   s_head="$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null)"
   s_commit="$(git -C "$dir" rev-parse -q --short HEAD 2>/dev/null)"
 
-  # Notes in the working tree but in no commit: granary indexes them anyway.
+  # Notes in the working tree but in no commit: QMD indexes them on its next update anyway.
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     line="${line:3}"
@@ -390,6 +446,22 @@ check_source() {
       s_fixes+=("run this again when online")
     fi
   fi
+  # The refresh job's last pull: only its failures and skips are problems.
+  if [[ "$refresh_state" == found && "$r_found" != 1 ]]; then
+    s_problems+=("not in the refresh job's last run")
+    s_fixes+=("check the refresh job: launchctl print $refresh_job")
+  fi
+  local outcome="" reason=""
+  case "$r_pull" in
+    failed*) outcome="the refresh job's last pull failed" reason="${r_pull#failed}" ;;
+    skipped*) outcome="the refresh job skipped the last pull" reason="${r_pull#skipped}" ;;
+  esac
+  if [[ -n "$outcome" ]]; then
+    reason="${reason#:}"
+    reason="${reason#"${reason%%[![:space:]]*}"}"
+    s_problems+=("$outcome${r_time:+ at $r_time}${reason:+ ($reason)}")
+    s_fixes+=("fix the cause, then wait for the refresh job's next run, or git -C $dir pull --ff-only")
+  fi
   if [[ "$s_prs_checked" != 1 && "$s_prs_reason" != "no origin remote" ]]; then
     s_problems+=("pull requests not checked, $s_prs_reason")
     case "$s_prs_reason" in
@@ -406,18 +478,24 @@ check_source() {
 
 # ------------------------------------------------------------------ output
 
-if [[ "$json" == 1 ]]; then
-  printf '{"version":1,"granaryDir":%s,"envFile":%s,"env":%s,"notesDir":%s,' \
-    "$(json_str "$granary_dir")" "$(json_str "$env_file")" "$(json_str "$([[ -f "$env_file" ]] && echo found || echo missing)")" "$(json_or_null "$notes_dir")"
-  if [[ -n "$top_problem" ]]; then
-    printf '"status":"warn","problems":%s,"fixes":%s,"sources":[]}\n' "$(json_list "$top_problem")" "$(json_list "$top_fix")"
-    exit 0
+# The refresh job's entry of the collection check_source looked at, as JSON (null without one).
+refresh_json() {
+  if [[ "$r_found" != 1 ]]; then
+    printf 'null'
+    return
   fi
-  printf '"status":"ok","problems":[],"fixes":[],"sources":['
-  for i in "${!labels[@]}"; do
-    check_source "${labels[$i]}" "${dirs[$i]}"
+  printf '{"branch":%s,"commit":%s,"pull":%s,"time":%s}' "$(json_or_null "$r_branch")" "$(json_or_null "$r_commit")" "$(json_or_null "$r_pull")" "$(json_or_null "$r_time")"
+}
+
+if [[ "$json" == 1 ]]; then
+  printf '{"version":2,"index":%s,"configFile":%s,"config":%s,"refreshFile":%s,"refresh":%s,' \
+    "$(json_str "$index")" "$(json_str "$config_file")" "$(json_str "$config_state")" "$(json_str "$refresh_file")" "$(json_str "$refresh_state")"
+  printf '"status":%s,"problems":%s,"fixes":%s,"sources":[' "$(json_str "$([[ "${#top_problems[@]}" -eq 0 ]] && echo ok || echo warn)")" \
+    "$(json_list ${top_problems[@]+"${top_problems[@]}"})" "$(json_list ${top_fixes[@]+"${top_fixes[@]}"})"
+  for i in ${collections[@]+"${!collections[@]}"}; do
+    check_source "${collections[$i]}" "${dirs[$i]}"
     [[ "$i" -eq 0 ]] || printf ','
-    printf '{"label":%s,"dir":%s,"checked":%s,' "$(json_str "${labels[$i]}")" "$(json_str "${dirs[$i]}")" "$([[ "$s_checked" == 1 ]] && echo true || echo false)"
+    printf '{"collection":%s,"dir":%s,"checked":%s,' "$(json_str "${collections[$i]}")" "$(json_or_null "${dirs[$i]}")" "$([[ "$s_checked" == 1 ]] && echo true || echo false)"
     printf '"branch":%s,"commit":%s,"head":%s,' "$(json_or_null "$s_branch")" "$(json_or_null "$s_commit")" "$(json_or_null "$s_head")"
     printf '"defaultBranch":%s,"defaultBranchFrom":%s,' "$(json_or_null "$s_default")" "$(json_or_null "$s_default_from")"
     printf '"remote":{"checked":%s,"commit":%s,"reason":%s},' "$([[ "$s_remote_checked" == 1 ]] && echo true || echo false)" "$(json_or_null "$s_remote_commit")" "$(json_or_null "$s_remote_reason")"
@@ -429,25 +507,27 @@ if [[ "$json" == 1 ]]; then
       printf '{"number":%s,"title":%s,"branch":%s}' "${s_pr_numbers[$j]}" "$(json_str "${s_pr_titles[$j]}")" "$(json_str "${s_pr_branches[$j]}")"
     done
     printf '],"reason":%s},' "$(json_or_null "$s_prs_reason")"
+    printf '"refresh":%s,' "$(refresh_json)"
     printf '"status":%s,"problems":%s,"fixes":%s}' "$(json_str "$s_status")" "$(json_list ${s_problems[@]+"${s_problems[@]}"})" "$(json_list ${s_fixes[@]+"${s_fixes[@]}"})"
   done
   printf ']}\n'
   exit 0
 fi
 
-if [[ -n "$top_problem" ]]; then
-  echo "warn  sources: $top_problem. Fix: $top_fix"
-  exit 0
-fi
-for i in "${!labels[@]}"; do
-  check_source "${labels[$i]}" "${dirs[$i]}"
-  label="${labels[$i]}"
-  dir="${dirs[$i]}"
+for i in ${top_problems[@]+"${!top_problems[@]}"}; do
+  echo "warn  sources: ${top_problems[$i]}. Fix: ${top_fixes[$i]}"
+done
+for i in ${collections[@]+"${!collections[@]}"}; do
+  check_source "${collections[$i]}" "${dirs[$i]}"
+  collection="${collections[$i]}"
+  dir="${dirs[$i]:-(no path)}"
+  refreshed=""
+  [[ "$r_found" == 1 ]] && refreshed="; refresh job: ${r_pull:-no result}${r_time:+ at $r_time}"
   if [[ "$s_status" == ok ]]; then
-    echo "ok    $label: $dir on ${s_branch:-detached HEAD} at $s_commit, as on the remote; no uncommitted notes, no open pull requests"
+    echo "ok    $collection: $dir on ${s_branch:-detached HEAD} at $s_commit, as on the remote; no uncommitted notes, no open pull requests$refreshed"
   else
     problems="$(printf '%s; ' "${s_problems[@]}")"
-    line="warn  $label: $dir"
+    line="warn  $collection: $dir"
     [[ "$s_checked" == 1 ]] && line="$line (${s_branch:-detached HEAD} at ${s_commit:-no commit})"
     line="$line: ${problems%; }"
     if [[ "${#s_fixes[@]}" -gt 0 ]]; then

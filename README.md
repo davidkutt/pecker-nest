@@ -1,6 +1,6 @@
 # weaver
 
-weaver is a versioned [Pi](https://pi.dev) configuration: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.3 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
+weaver is a versioned [Pi](https://pi.dev) configuration: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.3 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, a knowledge base over David's notes (QMD on his Mac, read-only, also reached from container runs), and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
 
 The plan this implements is "Pi V1 – Konfigurationsplan" (28.10.2026) with the update "GLM 5.3 & DeepSeek über OpenRouter" (30.10.2026), strategy A from the planning chat (07.11.2026), the optional Kimi K3.1 Pro stand-in (08.11.2026) and the setup hardening of 10.11.2026. In that plan this repo is called `pi-config`.
 
@@ -40,21 +40,22 @@ weaver/                  must live at ~/dev/weaver
 │       ├── bird-meter.ts     the meter: compaction point as Pi computes it, trunk gauge, notes, cost sum,
 │       │                     /meter texts
 │       └── role-run.ts       role runs of pi-run.sh: role files, models from enabledModels, thinking
-│                             levels, base ref, Pi's arguments per role, the read-only verdict
+│                             levels, base ref, Pi's arguments per role (the knowledge base for scout,
+│                             planner and worker, no MCP for the reviewer), the read-only verdict
 ├── skills/                   testing-ts, testing-py, best-practices (knowledge base), grill-me (manual);
 │                             weaver-supervise, weaver-handoff for the supervising agent, weaver-review for a
 │                             review per pull request: Pi's package leaves them out ("!skills/weaver-*"),
 │                             scripts/link.sh links them per tool
-├── prompts/                  /plan, /implement <step>, /review, /kb-status (what granary indexed next to the
-│                             notes checkouts)
+├── prompts/                  /plan, /implement <step>, /review, /kb-status (what QMD indexed next to the
+│                             notes checkouts and the refresh job's last pull)
 ├── agent/                    linked into ~/.pi/agent by scripts/link.sh
 │   ├── settings.json         models, tools, compaction, packages (pinned pi-subagents), subagent defaults
 │   ├── models.json           OpenRouter provider routing: ZDR only, no data collection; Kimi K3.1 Pro
 │   │                         gets reasoning_content on replayed assistant messages
 │   ├── APPEND_SYSTEM.md      global working principles
-│   ├── mcp.json              MCP servers: kb, the knowledge base (granary on localhost; Pi signs in
-│   │                         through OAuth, no token in the file); the search and index_status are
-│   │                         declared directly
+│   ├── mcp.json              MCP servers: kb, the knowledge base (QMD's HTTP endpoint on localhost:8181,
+│   │                         no authentication); query and status are declared directly, get and
+│   │                         multi_get load through tool_search, metadata is hidden
 │   ├── agents/               scout + worker (DeepSeek V4.1 Flash), planner + reviewer (GLM 5.3, max)
 │   └── prompts/              review-chain and its four steps
 ├── claude/skills/            symlinks to skills/weaver-*, so links made before the move keep working;
@@ -83,9 +84,10 @@ weaver/                  must live at ~/dev/weaver
 │   ├── doctor.sh             is this machine ready? one PASS/WARN/FAIL line per check, with the fix;
 │   │                         --docker adds the daemon and image checks for headless runs, --cursor the
 │   │                         Cursor adapter; the knowledge base and its sources only ever warn
-│   ├── kb-sources.sh         per notes folder granary syncs from: branch, the remote's default branch
-│   │                         (git ls-remote), uncommitted notes, open pull requests; --json for doctor.sh
-│   │                         and /kb-status; reads only NOTES_DIR and NOTES_SOURCES from granary's .env
+│   ├── kb-sources.sh         per collection of QMD's index: branch, the remote's default branch
+│   │                         (git ls-remote), uncommitted notes, open pull requests, the refresh job's
+│   │                         last pull; --json for doctor.sh and /kb-status; reads only the collections'
+│   │                         paths from QMD's index file and refresh.json, never runs qmd
 │   ├── build-image.sh        builds the Docker image, labelled with the commit it contains
 │   ├── role-args.ts          role runs for pi-run.sh and task.sh: checks the call, prints Pi's arguments
 │   │                         NUL-separated, snapshots and compares the repository for read-only roles
@@ -99,8 +101,9 @@ weaver/                  must live at ~/dev/weaver
 │   ├── weaver-review.ts        for weaver-review: collect (the pull request, its window, the Pi sessions in
 │   │                         it, the Cursor adapter's records, CI, the configuration under test) and
 │   │                         patterns (problem tags per lever across the saved reviews)
-│   └── container-config.ts   image build: host-only MCP servers (the knowledge base) and their subagent tools off
-└── test/                     unit tests; e2e/ runs real Pi against a scripted OpenRouter mock
+│   └── container-config.ts   image build: kb reaches QMD on the host through host.docker.internal; every
+│                             other host-only MCP server and its subagent tools off
+└── test/                     unit tests; e2e/ runs real Pi against a scripted OpenRouter mock and a QMD mock
 ```
 
 ## Quick start

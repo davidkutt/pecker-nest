@@ -11,6 +11,9 @@
  * - reviewer is the review before every pull request (loop step 4 in docs/HOW-TO-USE.md):
  *   prompts/review.md expanded with the base ref, then the caller's task; Pi's own system prompt;
  *   read, grep, find, ls and bash; Kimi K3.1 Pro at max unless the caller picks otherwise.
+ * - scout, planner and worker also get the knowledge base (KB_TOOLS), here and not in their role
+ *   files, so interactive subagents still start while QMD is down. The reviewer runs with
+ *   `--no-mcp`: it judges the diff against the task, and Pi connects no server for it.
  * - Models come only from `enabledModels` in agent/settings.json, never the router's virtual
  *   model: a role run names its model.
  * - scout, planner and reviewer are read-only. They never get edit or write, and task.sh compares
@@ -29,6 +32,17 @@ export const READ_ONLY_ROLES: readonly Role[] = ["scout", "planner", "reviewer"]
 /** Pi's thinking levels (`pi --thinking`). */
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
+/** Roles whose runs get the knowledge base; the reviewer judges the diff against the task. */
+export const KB_ROLES: readonly Role[] = ["scout", "planner", "worker"];
+/**
+ * The knowledge base in a role run (docs/research/qmd-kb.md). Naming an MCP tool in `--tools` limits
+ * the run's MCP tools to the named ones, and Pi declares a named tool only when its exposure is
+ * `direct`: `query` is, `get` is `deferred` (agent/mcp.json), so the run also lists `tool_search`,
+ * which can load only what the list names. While QMD is down the run goes on without them (Q3);
+ * a pi-subagents run with an `mcp:kb` tool would not start at all (granary-kb-auth.md, P5).
+ */
+export const KB_TOOLS = ["mcp__kb__query", "mcp__kb__get", "tool_search"];
 
 /** Tools pi-subagents adds inside subagent runs only; a plain Pi run does not have them. */
 export const SUBAGENT_ONLY_TOOLS = ["watchdog_diff", "contact_supervisor"];
@@ -142,6 +156,8 @@ export interface RoleRun {
 	base?: string;
 	readOnly: boolean;
 	tools: string[];
+	/** Whether the run gets KB_TOOLS; without them Pi runs with `--no-mcp`. */
+	knowledgeBase: boolean;
 	/** The role file's body, which replaces Pi's system prompt; undefined keeps Pi's (reviewer). */
 	systemPrompt?: string;
 	/** prompts/review.md expanded with the base ref; reviewer only. */
@@ -191,6 +207,8 @@ export function planRoleRun(options: RoleOptions, read: (path: string) => string
 		const writes = tools.filter((tool) => WRITE_TOOLS.includes(tool));
 		if (readOnly && writes.length > 0) throw new RoleRunError(`${source}: ${role} is read-only but lists ${writes.join(", ")}`);
 	}
+	const knowledgeBase = KB_ROLES.includes(role);
+	if (knowledgeBase) tools = [...tools, ...KB_TOOLS.filter((tool) => !tools.includes(tool))];
 
 	// A default that breaks the rules names the role file it came from.
 	const model = options.model ?? defaults.model ?? "";
@@ -211,6 +229,7 @@ export function planRoleRun(options: RoleOptions, read: (path: string) => string
 		...(base !== undefined ? { base } : {}),
 		readOnly,
 		tools,
+		knowledgeBase,
 		...(systemPrompt !== undefined ? { systemPrompt } : {}),
 		...(reviewPrompt !== undefined ? { reviewPrompt } : {}),
 		skills: role === "reviewer" || fields.inheritSkills === "true",
@@ -226,6 +245,7 @@ export function roleMessage(run: RoleRun, task: string): string {
 /** Pi's complete argument list for a role run in the container. */
 export function piArgs(run: RoleRun, task: string): string[] {
 	const args = ["--mode", "json", "--approve", "--session-dir", SESSION_DIR, "--model", run.model, "--thinking", run.thinking, "--tools", run.tools.join(",")];
+	if (!run.knowledgeBase) args.push("--no-mcp");
 	if (run.systemPrompt !== undefined) args.push("--system-prompt", run.systemPrompt);
 	if (!run.skills) args.push("--no-skills");
 	if (!run.contextFiles) args.push("--no-context-files");
