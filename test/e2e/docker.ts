@@ -9,6 +9,12 @@
  * prompt followed by the task, a scripted write in a read-only role that ends with exit 4, and a
  * model outside enabledModels that ends with exit 64 before Docker starts.
  *
+ * The knowledge base: the image's own mcp.json points kb at host.docker.internal:8181 (QMD on the
+ * host). The runs here get a copy that points at a QMD mock on this host instead, so they do not
+ * depend on a QMD running on the machine; scout, planner and worker get its tools, the scout's
+ * query reaches it, the reviewer never contacts it. Whether Docker Desktop forwards
+ * host.docker.internal to a service on the Mac's loopback is test 14, by hand.
+ *
  *   scripts/build-image.sh
  *   node test/e2e/docker.ts
  *
@@ -23,12 +29,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter, planRoleRun, roleMessage } from "../../extensions/lib/role-run.ts";
+import { containerMcpConfig, type McpConfig } from "../../scripts/container-config.ts";
 import { MockOpenRouter, type Reply } from "./mock-openrouter.ts";
+import { MockQmd } from "./mock-qmd.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const HOST_ONLY_PATH = join(WEAVER, "package.json");
 const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
 const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
+/** What scout, planner and worker get on top of their role file's tools while kb answers; get comes through tool_search. */
+const KB = ["mcp__kb__query", "tool_search"];
+const IMAGE = process.env.PI_IMAGE ?? "weaver-pi";
 const root = mkdtempSync(join(tmpdir(), "weaver-docker-"));
 
 const write = (content: string): Reply => ({ tools: [{ name: "write", input: { path: "value.txt", content } }] });
@@ -36,7 +47,12 @@ const bash = (command: string): Reply => ({ tools: [{ name: "bash", input: { com
 const mock = new MockOpenRouter((request) => {
 	const step = request.stepInScenario;
 	switch (request.scenario) {
+		// The scout looks the task up in the knowledge base first, as a role run can.
 		case "role-scout":
+			if (step === 0 && request.toolNames.includes("mcp__kb__query")) {
+				return { tools: [{ name: "mcp__kb__query", input: { searches: [{ type: "lex", query: "value.txt check" }], collections: ["field-guide"] } }] };
+			}
+			return { text: `${request.scenario} report` };
 		case "role-planner":
 			return { text: `${request.scenario} report` };
 		// The check command of a review can leave caches behind: only a warning.
@@ -67,6 +83,12 @@ const models = join(root, "models.json");
 const modelsJson = JSON.parse(readFileSync(join(WEAVER, "agent/models.json"), "utf-8"));
 modelsJson.providers.openrouter.baseUrl = `http://127.0.0.1:${port}/api/v1`;
 writeFileSync(models, JSON.stringify(modelsJson));
+// The container's mcp.json as the image builds it, with kb pointed at the QMD mock, mounted over the image's copy.
+const qmd = new MockQmd();
+const qmdPort = await qmd.start("0.0.0.0");
+const containerMcp = containerMcpConfig(JSON.parse(readFileSync(join(WEAVER, "agent/mcp.json"), "utf-8")) as McpConfig).config;
+const mcp = join(root, "mcp.json");
+writeFileSync(mcp, JSON.stringify({ ...containerMcp, mcpServers: { ...containerMcp.mcpServers, kb: { ...containerMcp.mcpServers.kb, url: `http://127.0.0.1:${qmdPort}/mcp` } } }));
 
 interface Run {
 	status: number | null;
@@ -85,7 +107,7 @@ function piRun(args: string[], logs: string): Promise<Run> {
 				PI_RUN_OPENROUTER_API_KEY: "sk-or-mock",
 				PI_RUN_ALLOW_STALE_IMAGE: "1",
 				PI_RUN_LOG_DIR: logs,
-				PI_RUN_DOCKER_ARGS: `--network host -v ${models}:/home/node/dev/weaver/agent/models.json:ro`,
+				PI_RUN_DOCKER_ARGS: `--network host -v ${models}:/home/node/dev/weaver/agent/models.json:ro -v ${mcp}:/home/node/.pi/agent/mcp.json:ro`,
 			},
 		});
 		let stdout = "";
@@ -176,6 +198,14 @@ try {
 	assert.ok(existsSync(HOST_ONLY_PATH));
 	console.log("PASS  headless run in the container: JSONL log, gate repaired, gate green, host paths invisible (tests 10, 11)");
 
+	// The image's own copy: kb on the host through host.docker.internal, every other host-only server off.
+	const baked = spawnSync("docker", ["run", "--rm", "--entrypoint", "cat", IMAGE, "/home/node/.pi/agent/mcp.json"], { encoding: "utf-8" });
+	assert.equal(baked.status, 0, baked.stderr);
+	const bakedKb = JSON.parse(baked.stdout).mcpServers.kb;
+	assert.equal(bakedKb.url, "http://host.docker.internal:8181/mcp", "the image reaches QMD on the host");
+	assert.notEqual(bakedKb.enabled, false);
+	console.log("PASS  the image points kb at http://host.docker.internal:8181/mcp");
+
 	const head = git("rev-parse", "HEAD");
 	const roleLogs = (name: string) => join(root, `logs-${name}`);
 
@@ -186,15 +216,16 @@ try {
 		role: "scout",
 		model: FLASH,
 		thinking: "low",
-		tools: ["read", "grep", "find", "ls", "bash"],
+		tools: ["read", "grep", "find", "ls", "bash", ...KB],
 		body: roleBody("scout"),
 		message: scoutTask,
 	});
+	assert.equal(qmd.toolCalls("query").length, 1, "the scout's query reached the knowledge base from the container");
 	assert.match(scoutLog, /^=== read-only exit: 0$/m);
 	assert.doesNotMatch(scoutLog, /=== gate/, "read-only roles skip the gate");
 	const appended = mock.requests.find((request) => request.scenario === "role-scout")!.system.includes("# Working principles");
 	console.log(`note: agent/APPEND_SYSTEM.md ${appended ? "is still appended" : "is not appended"} when --system-prompt replaces the system prompt`);
-	console.log("PASS  --role scout: Flash at low, scout.md as system prompt, read-only tools, no gate");
+	console.log("PASS  --role scout: Flash at low, scout.md as system prompt, read-only tools and the knowledge base, no gate");
 
 	const plannerTask = "[scenario:role-planner] plan a greeting";
 	current = await piRun(["--role", "planner", "--model", KIMI, "--thinking", "high", plannerTask], roleLogs("planner"));
@@ -203,7 +234,7 @@ try {
 		role: "planner",
 		model: KIMI,
 		thinking: "high",
-		tools: ["read", "grep", "find", "ls"],
+		tools: ["read", "grep", "find", "ls", ...KB],
 		body: roleBody("planner"),
 		message: plannerTask,
 	});
@@ -212,6 +243,7 @@ try {
 	console.log("PASS  --role planner --model kimi --thinking high: the caller's model and level, planner.md, no bash");
 
 	const reviewTask = "[scenario:role-reviewer] add a greeting";
+	const contacted = qmd.requests.length;
 	current = await piRun(["--role", "reviewer", "--base", "main", reviewTask], roleLogs("reviewer"));
 	assert.equal(current.status, 0, `reviewer: pi-run.sh exited ${current.status}`);
 	const reviewer = planRoleRun({ role: "reviewer", base: "main" }, read);
@@ -226,7 +258,8 @@ try {
 	});
 	assert.match(reviewerLog, /=== read-only: warning: reviewer left 1 untracked file new or changed \(not an error\):\n {2}\.review-cache\n=== read-only exit: 0\n/);
 	assert.doesNotMatch(reviewerLog, /=== gate/);
-	console.log("PASS  --role reviewer: /review against main on Kimi at max, then the task; Pi's system prompt; a new cache file only warns");
+	assert.equal(qmd.requests.length, contacted, "the reviewer runs without MCP and never contacts the knowledge base");
+	console.log("PASS  --role reviewer: /review against main on Kimi at max, then the task; Pi's system prompt; no knowledge base; a new cache file only warns");
 
 	const writeTask = "[scenario:role-scout-write] look at value.txt";
 	current = await piRun(["--role", "scout", writeTask], roleLogs("scout-write"));
@@ -245,7 +278,7 @@ try {
 		role: "worker",
 		model: FLASH,
 		thinking: "high",
-		tools: ["read", "grep", "find", "ls", "bash", "edit", "write"],
+		tools: ["read", "grep", "find", "ls", "bash", "edit", "write", ...KB],
 		body: roleBody("worker"),
 		message: workerTask,
 	});
@@ -267,4 +300,5 @@ try {
 	process.exitCode = 1;
 } finally {
 	await mock.stop();
+	await qmd.stop();
 }
