@@ -4,7 +4,9 @@
  * this checkout. Nothing here needs Pi, Docker, a Keychain, GitHub or a key. The `docker` stub
  * records its calls, so the tests can tell that Docker is not asked without `--docker`. `git` is
  * the real one behind a stub that records its calls; the notes checkouts of scripts/kb-sources.sh
- * are real repositories whose GitHub origin git rewrites to a local bare repository.
+ * are real repositories whose GitHub origin git rewrites to a local bare repository, and its QMD
+ * config and refresh.json are files in the scratch HOME. A `qmd` stub records any call: there
+ * must be none.
  */
 
 import assert from "node:assert/strict";
@@ -26,8 +28,8 @@ const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }
 
 /** What \`pi mcp list --json\` prints for the knowledge base in a given state. */
 function mcpList(state: string, extra: Record<string, unknown> = {}): string {
-	const tools = state === "connected" ? ["search_knowledge_base", "get_document", "list_sources", "ingest_url"] : [];
-	return JSON.stringify({ servers: [{ name: "kb", scope: "global", enabled: true, exposure: "deferred", transport: "http://localhost:8000/mcp", state, tools, ...extra }], errors: [] });
+	const tools = state === "connected" ? ["query", "get", "multi_get", "status", "metadata"] : [];
+	return JSON.stringify({ servers: [{ name: "kb", scope: "global", enabled: true, exposure: "deferred", transport: "http://localhost:8181/mcp", state, tools, ...extra }], errors: [] });
 }
 
 const dirs: string[] = [];
@@ -94,6 +96,11 @@ printf '%s\\n' "$*" >> "$STUB_DIR/gh-calls"
 [[ "$STUB_GH_AUTH" == 1 ]] || { echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; }
 file="$STUB_DIR/gh-prs/\${4//\\//_}.json"
 if [[ -f "$file" ]]; then cat "$file"; else echo "[]"; fi
+`,
+	// scripts/kb-sources.sh must not start QMD: every command that opens the index locks it.
+	qmd: `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$STUB_DIR/qmd-calls"
+exit 1
 `,
 };
 
@@ -173,6 +180,7 @@ function doctor(options: Options = {}) {
 	const dockerCalls = existsSync(join(dir, "docker-calls")) ? readFileSync(join(dir, "docker-calls"), "utf-8") : "";
 	const gitCalls = existsSync(join(dir, "git-calls")) ? readFileSync(join(dir, "git-calls"), "utf-8") : "";
 	const ghCalls = existsSync(join(dir, "gh-calls")) ? readFileSync(join(dir, "gh-calls"), "utf-8") : "";
+	const qmdCalls = existsSync(join(dir, "qmd-calls")) ? readFileSync(join(dir, "qmd-calls"), "utf-8") : "";
 	return {
 		dir,
 		status: result.status,
@@ -183,6 +191,7 @@ function doctor(options: Options = {}) {
 		dockerCalls,
 		gitCalls,
 		ghCalls,
+		qmdCalls,
 		/** The single check line that contains `text`. */
 		line(text: string): string {
 			const found = lines.filter((line) => line.includes(text));
@@ -225,7 +234,7 @@ describe("scripts/doctor.sh", () => {
 			"credential: Pi is logged in to OpenRouter",
 			"credential: OPENROUTER_API_KEY is not exported",
 			"credential: Keychain item weaver-container-key exists",
-			"knowledge base: kb answers at http://localhost:8000/mcp and Pi is signed in (4 tools)",
+			"knowledge base: kb answers at http://localhost:8181/mcp (5 tools)",
 			`model: openrouter/${FLASH} is in`,
 			`model: openrouter/${GLM} is in`,
 			`model: openrouter/${KIMI} is in`,
@@ -281,7 +290,7 @@ describe("scripts/doctor.sh", () => {
 		assert.equal(run.dockerCalls, "", "docker is not called at all");
 		for (const line of run.lines.slice(0, -1)) assert.match(line, /^(PASS|WARN|FAIL|SKIP) {2}\S/);
 		// A SKIP is neither a warning nor a failure in the summary. The two warnings: the Keychain item
-		// and the knowledge base's sources (this scratch HOME has no granary .env).
+		// and the knowledge base's sources (this scratch HOME has no QMD index).
 		assert.equal(run.count("WARN"), 2, run.stdout);
 		assert.ok(run.line("kb sources: not checked").startsWith("WARN  "));
 		assert.match(run.lines.at(-1)!, /^doctor: 0 failed, 2 warning\(s\)$/);
@@ -335,18 +344,21 @@ describe("scripts/doctor.sh", () => {
 		assert.match(doctor({ args: ["--docker"], without: ["security"] }).line("credential: no Keychain"), /^WARN .*Fix: set PI_RUN_OPENROUTER_API_KEY /);
 	});
 
-	it("never fails because of the knowledge base: a warning with the fix when granary is down, not signed in or switched off", () => {
+	it("never fails because of the knowledge base: a warning with the fix when QMD is down or kb is switched off", () => {
+		const uid = String(process.getuid?.() ?? spawnSync("id", ["-u"], { encoding: "utf-8" }).stdout.trim());
 		const down = doctor({ env: { STUB_PI_MCP: mcpList("failed", { error: "fetch failed" }) } });
 		assert.equal(down.status, 0, down.stdout);
-		assert.match(
+		assert.equal(
 			down.line("knowledge base:"),
-			/^WARN {2}knowledge base: kb does not answer at http:\/\/localhost:8000\/mcp \(granary is not running\); sessions work without it\. Fix: cd .*\/dev\/granary && pnpm stack:up && pnpm dev, then \/mcp reconnect kb /,
+			`WARN  knowledge base: kb does not answer at http://localhost:8181/mcp (the QMD service is not running); sessions work without it. Fix: launchctl kickstart -k gui/${uid}/io.github.davidkutt.qmd-granary, then /mcp reconnect kb in a Pi session that is already open`,
 		);
-		assert.match(doctor({ env: { STUB_PI_MCP: mcpList("failed"), GRANARY_DIR: "/somewhere/granary" } }).line("knowledge base:"), /Fix: cd \/somewhere\/granary && pnpm stack:up /);
-
-		const signedOut = doctor({ env: { STUB_PI_MCP: mcpList("needs-auth") } });
-		assert.equal(signedOut.status, 0, signedOut.stdout);
-		assert.match(signedOut.line("knowledge base:"), /^WARN .*but Pi is not signed in; sessions work without it\. Fix: pi mcp login kb$/);
+		// Every state but connected, disabled and missing means the service does not answer; there is no sign-in any more.
+		for (const state of ["connecting", "disconnected", "closed", "needs-auth"]) {
+			const run = doctor({ env: { STUB_PI_MCP: mcpList(state) } });
+			assert.equal(run.status, 0, run.stdout);
+			assert.match(run.line("knowledge base:"), /^WARN .*\(the QMD service is not running\).*Fix: launchctl kickstart -k gui\/\d+\/io\.github\.davidkutt\.qmd-granary, /);
+			assert.doesNotMatch(run.stdout, /pi mcp login|signed in/);
+		}
 
 		const cases: [string, RegExp][] = [
 			[mcpList("connected", { enabled: false }), /^WARN .*kb is switched off in Pi's mcp\.json.*Fix: /],
@@ -363,6 +375,7 @@ describe("scripts/doctor.sh", () => {
 		// Pi missing is a failure of its own line; the knowledge-base line stays a warning.
 		assert.match(doctor({ without: ["pi"] }).line("knowledge base:"), /^WARN {2}knowledge base: not checked, pi or node is missing\. Fix: /);
 		assert.equal(readFileSync(join(down.dir, "pi-mcp-calls"), "utf-8").trim(), "mcp list --json", "one read-only call");
+		assert.equal(down.qmdCalls, "", "doctor.sh starts no qmd");
 	});
 
 	it("fails for a missing Flash or GLM, warns for a missing Kimi", () => {
@@ -563,10 +576,17 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		return { dir, seed, remote, origin };
 	}
 
-	/** granary's .env at the default place, ~/dev/granary/.env. */
-	function granaryEnv(home: string, lines: string[]) {
-		mkdirSync(join(home, "dev/granary"), { recursive: true });
-		writeFileSync(join(home, "dev/granary/.env"), `${lines.join("\n")}\n`);
+	/** QMD's config of the index granary at the default place, ~/.config/qmd/granary.yml, as `qmd collection add` writes it. */
+	function qmdConfig(home: string, collections: Record<string, string>, file = join(home, ".config/qmd/granary.yml")) {
+		const entries = Object.entries(collections).map(([name, path]) => `  ${name}:\n    path: ${path}\n    pattern: "**/*.md"`);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, `collections:\n${entries.join("\n")}\n`);
+	}
+
+	/** The refresh job's refresh.json at the default place. */
+	function refreshJson(home: string, content: unknown) {
+		mkdirSync(join(home, ".local/state/qmd-granary"), { recursive: true });
+		writeFileSync(join(home, ".local/state/qmd-granary/refresh.json"), typeof content === "string" ? content : JSON.stringify(content));
 	}
 
 	/** kb-sources.sh with the same stubs and scratch HOME as doctor.sh. */
@@ -577,11 +597,11 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		return { run, report: JSON.parse(run.stdout) };
 	};
 
-	/** One clean checkout as the single label `notes`; `change` runs on it before the script. */
+	/** One clean checkout as the single collection `notes`; `change` runs on it before the script. */
 	function single(change: (notes: ReturnType<typeof notesCheckout>, home: string) => void = () => {}) {
 		return (home: string) => {
 			const notes = notesCheckout(join(home, "notes"));
-			granaryEnv(home, [`NOTES_DIR=${notes.dir}`]);
+			qmdConfig(home, { notes: notes.dir });
 			change(notes, home);
 		};
 	}
@@ -715,81 +735,161 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 		const signedOut = doctor({ env: { STUB_GH_AUTH: "0" }, setup: single() });
 		assert.equal(signedOut.status, 0, signedOut.stdout);
 		assert.match(signedOut.line("kb sources:"), /: pull requests not checked, gh pr list failed \(not signed in, offline, or no access\)\. Fix: gh auth status shows why; gh auth login if signed out$/);
-		const notGitHub = doctor({ setup: (home) => (notesCheckout(join(home, "notes"), "https://git.example.com/notes"), granaryEnv(home, [`NOTES_DIR=${join(home, "notes")}`])) });
+		const notGitHub = doctor({ setup: (home) => (notesCheckout(join(home, "notes"), "https://git.example.com/notes"), qmdConfig(home, { notes: join(home, "notes") })) });
 		assert.match(notGitHub.line("kb sources:"), /: pull requests not checked, origin is not a GitHub repository\. Fix: nothing, if the notes live outside GitHub$/);
 		assert.equal(notGitHub.ghCalls, "");
 	});
 
-	it("is not checked without granary's .env or without NOTES_DIR, and follows GRANARY_DIR", () => {
+	it("is not checked without QMD's index file or without a collection, and follows QMD_INDEX, QMD_CONFIG_DIR and XDG_CONFIG_HOME", () => {
 		const none = doctor();
 		assert.equal(none.status, 0, none.stdout);
-		assert.match(none.line("kb sources:"), /^WARN {2}kb sources: not checked, there is no \/\S+\/dev\/granary\/\.env\. Fix: if granary lives elsewhere, name it in GRANARY_DIR; /);
+		assert.match(
+			none.line("kb sources:"),
+			/^WARN {2}kb sources: not checked, there is no \/\S+\/\.config\/qmd\/granary\.yml\. Fix: set up QMD's index granary \(qmd --index granary collection add <folder> --name <name>\), or name it in QMD_INDEX /,
+		);
 		assert.equal(none.gitCalls.includes("ls-remote"), false);
 
-		const noDir = doctor({ setup: (home) => granaryEnv(home, ["NOTES_SOURCES=", "OTHER=1"]) });
-		assert.equal(noDir.status, 0, noDir.stdout);
-		assert.match(noDir.line("kb sources:"), /^WARN {2}kb sources: not checked, \/\S+\/\.env sets no NOTES_DIR\. Fix: set NOTES_DIR in /);
+		const empty = doctor({ setup: (home) => (mkdirSync(join(home, ".config/qmd"), { recursive: true }), writeFileSync(join(home, ".config/qmd/granary.yml"), "global_context: notes\ncollections: {}\n")) });
+		assert.match(empty.line("kb sources:"), /^WARN {2}kb sources: not checked, \/\S+\/granary\.yml lists no collection\. Fix: qmd --index granary collection add /);
 
-		const elsewhere = doctor({
-			env: { GRANARY_DIR: "/somewhere/else" },
+		const notes = (home: string) => notesCheckout(join(home, "notes")).dir;
+		const named = doctor({ env: { QMD_INDEX: "work" }, setup: (home) => qmdConfig(home, { notes: notes(home) }, join(home, ".config/qmd/work.yml")) });
+		assert.ok(named.line("kb sources: notes:").startsWith("PASS  "), named.stdout);
+		const configDir = doctor({
 			setup: (home, env) => {
-				const granary = join(home, "code/granary");
-				mkdirSync(granary, { recursive: true });
-				notesCheckout(join(home, "notes"));
-				writeFileSync(join(granary, ".env"), `NOTES_DIR=${join(home, "notes")}\n`);
-				env.GRANARY_DIR = granary;
+				qmdConfig(home, { notes: notes(home) }, join(home, "qmd-config/granary.yml"));
+				env.QMD_CONFIG_DIR = join(home, "qmd-config");
 			},
 		});
-		assert.ok(elsewhere.line("kb sources: notes:").startsWith("PASS  "), elsewhere.stdout);
+		assert.ok(configDir.line("kb sources: notes:").startsWith("PASS  "), configDir.stdout);
+		const xdg = doctor({
+			setup: (home, env) => {
+				qmdConfig(home, { notes: notes(home) }, join(home, "xdg/qmd/granary.yml"));
+				env.XDG_CONFIG_HOME = join(home, "xdg");
+			},
+		});
+		assert.ok(xdg.line("kb sources: notes:").startsWith("PASS  "), xdg.stdout);
+		assert.match(doctor({ env: { QMD_INDEX: "../x" } }).line("kb sources:"), /^WARN {2}kb sources: not checked, QMD_INDEX is not a plain index name\. Fix: /);
 
-		const missing = doctor({ setup: (home) => granaryEnv(home, [`NOTES_DIR=${join(home, "nowhere")}`]) });
-		assert.match(missing.line("kb sources: notes:"), /^WARN {2}kb sources: notes: \/\S+\/nowhere: not checked, the folder does not exist\. Fix: clone the notes repository there, /);
+		const missing = doctor({ setup: (home) => qmdConfig(home, { notes: join(home, "nowhere") }) });
+		assert.match(missing.line("kb sources: notes:"), /^WARN {2}kb sources: notes: \/\S+\/nowhere: not checked, the folder does not exist\. Fix: clone the notes repository there, or correct the collection's path in /);
 		assert.equal(kbSources().status, 0);
+		for (const run of [none, empty, named, configDir, xdg, missing]) assert.equal(run.qmdCalls, "", "no qmd command runs");
 	});
 
-	it("checks every label of NOTES_SOURCES, its folder inside NOTES_DIR", () => {
+	it("checks every collection of the index: quoted names, ~ paths, a collection without a path", () => {
 		const run = doctor({
 			setup: (home) => {
 				notesCheckout(join(home, "notes/team-notes"));
 				mkdirSync(join(home, "notes/loose"), { recursive: true });
-				granaryEnv(home, [`NOTES_DIR='${join(home, "notes")}/'`, 'NOTES_SOURCES="team=team-notes, loose=loose"']);
+				mkdirSync(join(home, ".config/qmd"), { recursive: true });
+				writeFileSync(
+					join(home, ".config/qmd/granary.yml"),
+					[
+						"# written by qmd",
+						'global_context: "Notes"',
+						"collections:",
+						"  team:",
+						`    path: "${join(home, "notes/team-notes")}/"`,
+						'    pattern: "**/*.md"',
+						"    context:",
+						'      "/": "Team notes"',
+						"  'loose ends':",
+						"    path: ~/notes/loose # a folder, not a clone",
+						"  nameless:",
+						'    pattern: "*.md"',
+						"other: 1",
+					].join("\n"),
+				);
 			},
 		});
 		assert.equal(run.status, 0, run.stdout);
 		assert.match(run.line("kb sources: team:"), /^PASS {2}kb sources: team: \/\S+\/notes\/team-notes \(main at /);
-		assert.match(run.line("kb sources: loose:"), /^WARN {2}kb sources: loose: \/\S+\/notes\/loose: not checked, the folder is not a git checkout\. Fix: /);
-		const human = kbSources({ setup: (home) => (notesCheckout(join(home, "n/a")), granaryEnv(home, [`NOTES_DIR=${join(home, "n")}`, "NOTES_SOURCES=one=a,two=b"])) });
+		assert.match(run.line("kb sources: loose ends:"), /^WARN {2}kb sources: loose ends: \/\S+\/notes\/loose: not checked, the folder is not a git checkout\. Fix: /);
+		assert.match(run.line("kb sources: nameless:"), /^WARN {2}kb sources: nameless: \(no path\): not checked, \/\S+\/granary\.yml names no path for it\. Fix: qmd --index granary collection show nameless /);
+		const human = kbSources({ setup: (home) => (notesCheckout(join(home, "n/a")), qmdConfig(home, { one: join(home, "n/a"), two: join(home, "n/b") })) });
 		assert.deepEqual(
 			human.lines.map((line) => line.split(":")[0]),
 			["ok    one", "warn  two"],
-			"one line per label",
+			"one line per collection",
 		);
 	});
 
-	it("prints no value of granary's .env other than NOTES_DIR and NOTES_SOURCES, never sources it, and never prints the origin URL", () => {
-		const setup = (home: string) => {
+	it("adds the refresh job's last pull and names a failed or skipped pull and a collection the job left out", () => {
+		const time = "2026-11-30T07:00:00Z";
+		const pulled = kbJson({ setup: single((_notes, home) => refreshJson(home, { collections: { notes: { path: "/x", branch: "main", commit: "abc1234", pull: "up to date", time } } })) });
+		assert.equal(pulled.report.refresh, "found");
+		assert.deepEqual(pulled.report.sources[0].refresh, { branch: "main", commit: "abc1234", pull: "up to date", time });
+		assert.equal(pulled.report.sources[0].status, "ok");
+		const human = kbSources({ setup: single((_notes, home) => refreshJson(home, { notes: { branch: "main", commit: "abc1234", result: "pulled", at: time } })) });
+		assert.match(human.stdout, /^ok {4}notes: .*no open pull requests; refresh job: pulled at 2026-11-30T07:00:00Z\n$/);
+
+		const failed = doctor({ setup: single(({ dir }, home) => refreshJson(home, [{ name: "notes", branch: "", commit: "", pull: "failed: not a fast-forward", time }])) });
+		assert.match(failed.line("kb sources: notes:"), /^WARN .*: the refresh job's last pull failed at 2026-11-30T07:00:00Z \(not a fast-forward\)\. Fix: fix the cause, then wait for the refresh job's next run, or git -C \S+ pull --ff-only$/);
+		const skipped = kbJson({ setup: single((_notes, home) => refreshJson(home, { notes: { pull: "skipped: uncommitted changes" } })) });
+		assert.deepEqual(skipped.report.sources[0].problems, ["the refresh job skipped the last pull (uncommitted changes)"]);
+		assert.deepEqual(skipped.report.sources[0].refresh, { branch: null, commit: null, pull: "skipped: uncommitted changes", time: null });
+
+		const left = kbJson({ setup: single((_notes, home) => refreshJson(home, { other: { pull: "pulled" } })) });
+		assert.deepEqual(left.report.sources[0].problems, ["not in the refresh job's last run"]);
+		assert.match(left.report.sources[0].fixes[0], /^check the refresh job: launchctl print gui\/\d+\/io\.github\.davidkutt\.qmd-granary-refresh$/);
+
+		const broken = kbJson({ setup: single((_notes, home) => refreshJson(home, "{ not json")) });
+		assert.equal(broken.report.refresh, "unreadable");
+		assert.equal(broken.report.status, "warn");
+		assert.match(broken.report.problems[0], /^the refresh job's state \/\S+\/refresh\.json could not be read$/);
+		assert.equal(broken.report.sources[0].status, "ok", "the checkout is still checked");
+
+		const elsewhere = kbJson({ env: { QMD_REFRESH_FILE: "/nowhere/refresh.json" }, setup: single((_notes, home) => refreshJson(home, { other: {} })) });
+		assert.equal(elsewhere.report.refresh, "missing");
+		assert.equal(elsewhere.report.sources[0].refresh, null);
+		assert.equal(elsewhere.report.sources[0].status, "ok", "no refresh.json, no refresh problem");
+	});
+
+	it("prints nothing from QMD's config but the collections' paths, no credential from refresh.json, never the origin URL", () => {
+		const setup = (home: string, env: Record<string, string>) => {
 			const notes = notesCheckout(join(home, "notes/main-notes"), "https://x-access-token:canary-origin-token@github.com/acme/notes.git");
-			// The last line of a key wins, so the look-alikes come after the real lines.
-			granaryEnv(home, [
-				"OPENROUTER_API_KEY=canary-openrouter-1234",
-				'KEYCLOAK_ADMIN_PASSWORD="canary-keycloak"',
-				`export NOTES_DIR=${join(home, "notes")}   # where the notes live`,
-				"NOTES_SOURCES=main=main-notes",
-				"# NOTES_DIR=/canary-commented",
-				"NOTES_DIR_BACKUP=/canary-prefix",
-				"XNOTES_DIR=/canary-suffix",
-				"NOTES_SOURCES_OLD=canary=canary-old",
-				'PWNED=$(touch "$HOME/sourced")',
-				"MORE_SECRET='canary-quoted'",
-			]);
+			mkdirSync(join(home, ".config/qmd"), { recursive: true });
+			writeFileSync(
+				join(home, ".config/qmd/granary.yml"),
+				[
+					'global_context: "canary-global"',
+					"models:",
+					'  embed: "https://canary-model.example.com/v1#model"',
+					"  embedOptions:",
+					"    apiKeyEnv: CANARY_KEY_NAME",
+					"collections:",
+					"  main:",
+					`    path: ${notes.dir}`,
+					'    update: "GH_TOKEN=canary-update git pull --ff-only"',
+					"    ignore:",
+					'      - "canary-ignored/**"',
+					"    context:",
+					'      "/": "canary context"',
+				].join("\n"),
+			);
+			refreshJson(home, {
+				collections: {
+					main: {
+						path: notes.dir,
+						branch: "main",
+						commit: "abc1234",
+						pull: "failed: fatal: unable to access https://x-access-token:canary-refresh-token@github.com/acme/notes.git",
+						time: "2026-11-30T07:00:00Z",
+						token: "canary-extra-field",
+					},
+				},
+			});
 			commit(notes.dir, "canary-free.md");
+			env.OPENROUTER_API_KEY = "sk-or-canary-environment";
 		};
 		const runs = [kbSources({ setup }), kbSources({ setup, args: ["--json"] }), doctor({ setup })];
 		for (const run of runs) {
 			assert.equal(run.status, 0, run.stdout + run.stderr);
-			assert.doesNotMatch(run.stdout + run.stderr, /canary/, run.stdout + run.stderr);
-			assert.ok(!existsSync(join(run.dir, "sourced")), "the .env was sourced");
-			assert.match(run.stdout, /main-notes/, "the label was checked");
+			assert.doesNotMatch(run.stdout + run.stderr, /canary/i, run.stdout + run.stderr);
+			assert.match(run.stdout, /main-notes/, "the collection was checked");
+			assert.match(run.stdout, /unable to access https:\/\/github\.com\/acme\/notes\.git/, "the reason stays, without the user and password part");
+			assert.equal(run.qmdCalls, "");
 		}
 		assert.equal(JSON.parse(runs[1].stdout).sources[0].repo, "acme/notes");
 		assert.doesNotMatch(runs[2].ghCalls, /canary/);
@@ -832,24 +932,27 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 				mkdirSync(join(home, "gh-prs"));
 				writeFileSync(join(home, "gh-prs/acme_notes.json"), JSON.stringify([{ number: 3, title: "Weekly", headRefName: "notes/weekly" }]));
 				writeFileSync(join(notes.dir, "todo.md"), "x\n");
-				granaryEnv(home, [`NOTES_DIR=${join(home, "notes")}`, "NOTES_SOURCES=work=work,gone=gone"]);
+				qmdConfig(home, { work: notes.dir, gone: join(home, "notes/gone") });
+				refreshJson(home, { collections: { work: { branch: "main", commit: "abc1234", pull: "up to date", time: "2026-11-30T07:00:00Z" } } });
 			},
 		});
 		const home = run.dir;
 		const dir = join(home, "notes/work");
 		const head = git(dir, "rev-parse", "HEAD");
+		const configFile = join(home, ".config/qmd/granary.yml");
 		assert.deepEqual(report, {
-			version: 1,
-			granaryDir: join(home, "dev/granary"),
-			envFile: join(home, "dev/granary/.env"),
-			env: "found",
-			notesDir: join(home, "notes"),
+			version: 2,
+			index: "granary",
+			configFile,
+			config: "found",
+			refreshFile: join(home, ".local/state/qmd-granary/refresh.json"),
+			refresh: "found",
 			status: "ok",
 			problems: [],
 			fixes: [],
 			sources: [
 				{
-					label: "work",
+					collection: "work",
 					dir,
 					checked: true,
 					branch: "main",
@@ -862,12 +965,13 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 					uncommitted: ["todo.md"],
 					repo: "acme/notes",
 					pullRequests: { checked: true, open: [{ number: 3, title: "Weekly", branch: "notes/weekly" }], reason: null },
+					refresh: { branch: "main", commit: "abc1234", pull: "up to date", time: "2026-11-30T07:00:00Z" },
 					status: "warn",
 					problems: ["1 uncommitted note (todo.md), indexed but in no commit", "1 open pull request (#3), not on main yet"],
 					fixes: ["commit or remove todo.md", `merge #3, then git -C ${dir} pull --ff-only`],
 				},
 				{
-					label: "gone",
+					collection: "gone",
 					dir: join(home, "notes/gone"),
 					checked: false,
 					branch: null,
@@ -880,26 +984,32 @@ describe("scripts/kb-sources.sh and the kb sources lines of doctor.sh", () => {
 					uncommitted: [],
 					repo: null,
 					pullRequests: { checked: false, open: [], reason: null },
+					refresh: null,
 					status: "warn",
 					problems: ["not checked, the folder does not exist"],
-					fixes: [`clone the notes repository there, or correct NOTES_DIR or NOTES_SOURCES in ${join(home, "dev/granary/.env")}`],
+					fixes: [`clone the notes repository there, or correct the collection's path in ${configFile}`],
 				},
 			],
 		});
 		const empty = kbJson().report;
-		assert.deepEqual(Object.keys(empty), ["version", "granaryDir", "envFile", "env", "notesDir", "status", "problems", "fixes", "sources"]);
-		assert.equal(empty.env, "missing");
+		assert.deepEqual(Object.keys(empty), ["version", "index", "configFile", "config", "refreshFile", "refresh", "status", "problems", "fixes", "sources"]);
+		assert.equal(empty.config, "missing");
+		assert.equal(empty.refresh, "missing");
 		assert.equal(empty.status, "warn");
 		assert.deepEqual(empty.sources, []);
 	});
 
-	it("is what /kb-status runs, next to granary's index_status, and that prompt changes nothing", () => {
+	it("is what /kb-status runs, next to QMD's status tool, and that prompt changes nothing", () => {
 		const prompt = readFileSync(join(WEAVER, "prompts/kb-status.md"), "utf-8");
 		assert.match(prompt, /^---\ndescription: .+\n---\n/);
 		assert.ok(prompt.includes("`~/dev/weaver/scripts/kb-sources.sh --json`"));
-		assert.ok(prompt.includes("`mcp__kb__index_status`"));
-		assert.match(prompt, /do not merge, pull, fetch, switch, commit, sync or edit anything/);
+		assert.ok(prompt.includes("`mcp__kb__status`"));
+		assert.match(prompt, /This is read-only: do not merge, pull, fetch, switch, commit, edit anything or run `qmd`/);
 		assert.match(prompt, /report the host side only and say so/);
+		// The fixes in the order of the brief: pull requests, then the pull, then QMD's update and embed.
+		const order = ["merge the open pull requests", "git -C <dir> pull --ff-only", "qmd --index <index> update", "qmd --index <index> embed"].map((text) => prompt.indexOf(text));
+		assert.ok(order.every((at) => at > 0), String(order));
+		assert.deepEqual([...order].sort((a, b) => a - b), order);
 	});
 
 	it("rejects unknown arguments with exit code 2", () => {

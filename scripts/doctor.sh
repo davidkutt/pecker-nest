@@ -12,9 +12,9 @@
 # Every check prints one line that starts with PASS, WARN or FAIL; a WARN or FAIL line ends with
 # the fix. A SKIP line names checks that were left out and how to include them; it counts as
 # neither. Exit code 1 when any check failed, else 0. The script only reads: it changes nothing,
-# prints no secret and makes no request that costs tokens. One exception to "changes nothing": the
-# knowledge-base check connects through Pi, and Pi may refresh its own token for it. The knowledge
-# base's sources (scripts/kb-sources.sh) are read with git ls-remote and gh, never fetched.
+# prints no secret and makes no request that costs tokens. The knowledge-base check connects through
+# Pi (`pi mcp list`); the knowledge base's sources (scripts/kb-sources.sh) come from QMD's config
+# file and are read with git ls-remote and gh, never fetched.
 #
 # Runs under macOS bash 3.2 and is fine to call from fish.
 set -uo pipefail
@@ -224,9 +224,10 @@ fi
 
 # ------------------------------------------------------------------ knowledge base
 
-# Never a FAIL: the knowledge base (granary) runs only while David has started it, and sessions work
-# without it. `pi mcp list` connects with Pi's stored sign-in, so the answer is the one a session gets.
-granary_dir="${GRANARY_DIR:-$HOME/dev/granary}"
+# Never a FAIL: the knowledge base (QMD as a launchd service on the Mac) is not always up, and
+# sessions work without it. `pi mcp list` connects as a session does, so the answer is the one a
+# session gets.
+kb_service="gui/$(id -u)/io.github.davidkutt.qmd-granary"
 if ! have pi || ! have node; then
   warn "knowledge base: not checked, pi or node is missing. Fix: install them, then run this again"
 else
@@ -245,18 +246,17 @@ else
   kb_tools="${kb_rest%%|*}"
   kb_url="${kb_rest#*|}"
   case "$kb_state" in
-    connected) pass "knowledge base: kb answers at $kb_url and Pi is signed in ($kb_tools tools)" ;;
-    needs-auth) warn "knowledge base: kb answers at $kb_url, but Pi is not signed in; sessions work without it. Fix: pi mcp login kb" ;;
+    connected) pass "knowledge base: kb answers at $kb_url ($kb_tools tools)" ;;
     disabled) warn "knowledge base: kb is switched off in Pi's mcp.json; sessions work without it. Fix: in pi, /mcp, select kb, Enable" ;;
     missing) warn "knowledge base: Pi's mcp.json has no kb server; sessions work without it. Fix: $weaver_dir/scripts/link.sh" ;;
-    failed | connecting | disconnected | closed) warn "knowledge base: kb does not answer at $kb_url (granary is not running); sessions work without it. Fix: cd $granary_dir && pnpm stack:up && pnpm dev, then /mcp reconnect kb in a Pi session that is already open" ;;
-    *) warn "knowledge base: pi mcp list --json gave no readable answer. Fix: run pi mcp list and read its error" ;;
+    unreadable | "") warn "knowledge base: pi mcp list --json gave no readable answer. Fix: run pi mcp list and read its error" ;;
+    *) warn "knowledge base: kb does not answer at $kb_url (the QMD service is not running); sessions work without it. Fix: launchctl kickstart -k $kb_service, then /mcp reconnect kb in a Pi session that is already open" ;;
   esac
 fi
 
-# What granary should be indexing: one line per notes folder from granary's .env (scripts/kb-sources.sh,
-# which reads only NOTES_DIR and NOTES_SOURCES there). Never a FAIL either, and it works while granary
-# is down: git, gh and the network on this machine, nothing from granary.
+# What QMD should be indexing: one line per collection of QMD's index (scripts/kb-sources.sh, which
+# reads only the collections' paths from QMD's config file and the refresh job's refresh.json).
+# Never a FAIL either, and it works while QMD is down: git, gh and the network on this machine.
 if ! have node; then
   warn "kb sources: not checked, node is missing. Fix: brew install node"
 else
@@ -271,11 +271,11 @@ else
         console.log("WARN|kb sources: scripts/kb-sources.sh --json gave no readable answer. Fix: run scripts/kb-sources.sh and read its output");
         return;
       }
-      if (report.status !== "ok") console.log(`WARN|kb sources: ${report.problems.join("; ")}${fix(report.fixes)}`);
+      for (const [index, problem] of report.problems.entries()) console.log(`WARN|kb sources: ${problem}${fix(report.fixes.slice(index, index + 1))}`);
       for (const source of report.sources) {
-        const where = source.checked ? `${source.dir} (${source.branch ?? "detached HEAD"} at ${source.commit ?? "no commit"})` : source.dir;
-        if (source.status === "ok") console.log(`PASS|kb sources: ${source.label}: ${where}, as on origin/${source.defaultBranch}; no uncommitted notes, no open pull requests`);
-        else console.log(`WARN|kb sources: ${source.label}: ${where}: ${source.problems.join("; ")}${fix(source.fixes)}`);
+        const where = source.checked ? `${source.dir} (${source.branch ?? "detached HEAD"} at ${source.commit ?? "no commit"})` : (source.dir ?? "(no path)");
+        if (source.status === "ok") console.log(`PASS|kb sources: ${source.collection}: ${where}, as on origin/${source.defaultBranch}; no uncommitted notes, no open pull requests`);
+        else console.log(`WARN|kb sources: ${source.collection}: ${where}: ${source.problems.join("; ")}${fix(source.fixes)}`);
       }
     });' 2>/dev/null)"
   if [[ -z "$kb_sources" ]]; then
