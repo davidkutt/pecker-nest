@@ -7,7 +7,9 @@
 # With PI_RUN_ROLE set (pi-run.sh --role), Pi runs that role: scripts/role-args.ts builds Pi's
 # arguments from PI_RUN_ROLE, PI_RUN_MODEL, PI_RUN_THINKING and PI_RUN_BASE with the rules of
 # extensions/lib/role-run.ts. Read-only roles (scout, planner, reviewer) skip the gate; HEAD and
-# the tracked files are compared before and after their run instead.
+# the tracked files are compared before and after their run instead. scout, planner and worker get
+# the knowledge base's tools; while it does not answer, Pi runs without them (no check needed here,
+# docs/research/qmd-kb.md, Q3).
 #
 # stdout carries only Pi's JSONL event stream. Setup, model refresh and gate output go to stderr
 # between `=== setup`/`=== models`/`=== gate` marker lines, which pi-run.sh stores as <id>.stderr.log.

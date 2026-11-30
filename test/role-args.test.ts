@@ -102,7 +102,7 @@ describe("scripts/role-args.ts args", () => {
 			"--thinking",
 			"medium",
 			"--tools",
-			"read,grep,find,ls,bash",
+			"read,grep,find,ls,bash,mcp__kb__query,mcp__kb__get,tool_search",
 			"--system-prompt",
 			scout,
 			"--no-skills",
@@ -117,6 +117,8 @@ describe("scripts/role-args.ts args", () => {
 		assert.match(message, /^Review the changes on this branch since it left `origin\/main`/);
 		assert.ok(message.endsWith(`\n\n${TASK_HEADING}\nadd a greeting`));
 		assert.ok(!args.includes("--system-prompt"));
+		assert.ok(args.includes("--no-mcp"), "the reviewer never reaches the knowledge base");
+		assert.equal(args[args.indexOf("--tools") + 1], "read,grep,find,ls,bash");
 	});
 
 	it("exits 64 without a task or for a wrong call", () => {

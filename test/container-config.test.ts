@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
-import { containerMcpConfig, isHostLocal, type McpConfig, parseAgent, toolOverrides, writeContainerConfig } from "../scripts/container-config.ts";
+import {
+	CONTAINER_HOST_SERVERS,
+	containerMcpConfig,
+	containerUrl,
+	isHostLocal,
+	type McpConfig,
+	parseAgent,
+	toolOverrides,
+	writeContainerConfig,
+} from "../scripts/container-config.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -22,18 +31,50 @@ describe("isHostLocal", () => {
 	});
 });
 
+describe("containerUrl", () => {
+	it("points a localhost URL at host.docker.internal and keeps port and path", () => {
+		assert.equal(containerUrl("http://localhost:8181/mcp"), "http://host.docker.internal:8181/mcp");
+		assert.equal(containerUrl("http://127.0.0.1:8181/mcp?x=1"), "http://host.docker.internal:8181/mcp?x=1");
+		assert.equal(containerUrl("http://[::1]:8181/mcp"), "http://host.docker.internal:8181/mcp");
+	});
+
+	it("leaves every other URL alone", () => {
+		assert.equal(containerUrl("https://kb.example.com/mcp"), undefined);
+		assert.equal(containerUrl("not a url"), undefined);
+	});
+});
+
 describe("containerMcpConfig", () => {
-	it("disables host-only servers and keeps the rest unchanged", () => {
-		const { config, disabled } = containerMcpConfig({
+	it("reaches the knowledge base on the host, switches off every other host-only server, keeps remote servers", () => {
+		const { config, disabled, reached } = containerMcpConfig({
 			mcpServers: {
-				kb: { command: "kb-server", description: "Projektwissen" },
+				kb: { url: "http://localhost:8181/mcp", description: "Notizen", exposure: "deferred" },
+				notes: { url: "http://127.0.0.1:9000/mcp" },
+				tools: { command: "tools-server", description: "Projektwissen" },
 				docs: { url: "https://docs.example.com/mcp" },
 				old: { command: "x", enabled: false },
 			},
 		});
-		assert.deepEqual(disabled, ["kb"]);
-		assert.deepEqual(config.mcpServers.kb, { command: "kb-server", description: "Projektwissen", enabled: false });
-		assert.deepEqual(config.mcpServers.docs, { url: "https://docs.example.com/mcp" });
+		assert.deepEqual(reached, ["kb"]);
+		assert.deepEqual(disabled, ["notes", "tools"]);
+		assert.deepEqual(config.mcpServers.kb, { url: "http://host.docker.internal:8181/mcp", description: "Notizen", exposure: "deferred" });
+		assert.deepEqual(config.mcpServers.notes, { url: "http://127.0.0.1:9000/mcp", enabled: false });
+		assert.deepEqual(config.mcpServers.tools, { command: "tools-server", description: "Projektwissen", enabled: false });
+		assert.deepEqual(config.mcpServers.docs, { url: "https://docs.example.com/mcp" }, "a remote server is untouched");
+		assert.deepEqual(config.mcpServers.old, { command: "x", enabled: false });
+	});
+
+	it("allows only kb, and only as an HTTP server", () => {
+		assert.deepEqual(CONTAINER_HOST_SERVERS, ["kb"]);
+		const stdio = containerMcpConfig({ mcpServers: { kb: { command: "qmd", args: ["mcp"] } } });
+		assert.deepEqual(stdio.disabled, ["kb"], "a stdio process cannot be reached from the container");
+		assert.equal(stdio.config.mcpServers.kb.enabled, false);
+		const off = containerMcpConfig({ mcpServers: { kb: { url: "http://localhost:8181/mcp", enabled: false } } });
+		assert.deepEqual([off.reached, off.disabled], [[], []], "a server switched off on the host stays off");
+		assert.equal(off.config.mcpServers.kb.url, "http://localhost:8181/mcp");
+		const remote = containerMcpConfig({ mcpServers: { kb: { url: "https://kb.example.com/mcp" } } });
+		assert.deepEqual(remote.config.mcpServers.kb, { url: "https://kb.example.com/mcp" });
+		assert.deepEqual(remote.reached, []);
 	});
 });
 
@@ -67,24 +108,34 @@ describe("writeContainerConfig", () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "weaver-cc-agent-"));
 		dirs.push(weaver, agentDir);
 		mkdirSync(join(weaver, "agent/agents"), { recursive: true });
-		writeFileSync(join(weaver, "agent/mcp.json"), JSON.stringify({ mcpServers: { kb: { url: "http://localhost:9000/mcp" } } }));
+		writeFileSync(
+			join(weaver, "agent/mcp.json"),
+			JSON.stringify({ mcpServers: { kb: { url: "http://localhost:8181/mcp" }, notes: { url: "http://localhost:9000/mcp" } } }),
+		);
 		writeFileSync(join(weaver, "agent/settings.json"), JSON.stringify({ subagents: { agentOverrides: { reviewer: { thinking: "high" } } } }));
-		writeFileSync(join(weaver, "agent/agents/reviewer.md"), "---\nname: reviewer\ntools: read, mcp:kb/search\n---\n");
+		writeFileSync(join(weaver, "agent/agents/reviewer.md"), "---\nname: reviewer\ntools: read, mcp:notes/search, mcp:kb/query\n---\n");
 		writeFileSync(join(weaver, "agent/agents/worker.md"), "---\nname: worker\ntools: read, bash\n---\n");
 		symlinkSync(join(weaver, "agent/mcp.json"), join(agentDir, "mcp.json"));
 		symlinkSync(join(weaver, "agent/settings.json"), join(agentDir, "settings.json"));
 
 		const report = writeContainerConfig(weaver, agentDir);
 
-		assert.equal(report.length, 2);
+		assert.deepEqual(report, [
+			"mcp server kb: reaches the host at http://host.docker.internal:8181/mcp",
+			"mcp server notes: disabled in the container (runs only on the host)",
+			"agent reviewer: tools in the container: read, mcp:kb/query",
+		]);
 		for (const file of ["mcp.json", "settings.json"]) assert.ok(!lstatSync(join(agentDir, file)).isSymbolicLink());
-		assert.equal(JSON.parse(readFileSync(join(agentDir, "mcp.json"), "utf-8")).mcpServers.kb.enabled, false);
+		const mcp = JSON.parse(readFileSync(join(agentDir, "mcp.json"), "utf-8"));
+		assert.deepEqual(mcp.mcpServers.kb, { url: "http://host.docker.internal:8181/mcp" });
+		assert.equal(mcp.mcpServers.notes.enabled, false);
 		assert.deepEqual(JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8")).subagents.agentOverrides.reviewer, {
 			thinking: "high",
-			tools: ["read"],
+			tools: ["read", "mcp:kb/query"],
 		});
 		// The repository files stay untouched.
-		assert.equal(JSON.parse(readFileSync(join(weaver, "agent/mcp.json"), "utf-8")).mcpServers.kb.enabled, undefined);
+		assert.equal(JSON.parse(readFileSync(join(weaver, "agent/mcp.json"), "utf-8")).mcpServers.kb.url, "http://localhost:8181/mcp");
+		assert.equal(JSON.parse(readFileSync(join(weaver, "agent/mcp.json"), "utf-8")).mcpServers.notes.enabled, undefined);
 	});
 
 	it("keeps settings.json linked when no agent uses a disabled server", () => {
@@ -105,34 +156,38 @@ describe("writeContainerConfig", () => {
 describe("the repository's agent/mcp.json", () => {
 	const text = readFileSync(join(WEAVER, "agent/mcp.json"), "utf-8");
 	const real = JSON.parse(text) as McpConfig;
+	const kb = real.mcpServers.kb as McpConfig["mcpServers"][string] & { exposure?: string; toolExposure?: Record<string, string>; oauth?: unknown };
 
-	it("registers the knowledge base, and the container switches it off (decision of 30.10.2026)", () => {
-		assert.equal(real.mcpServers.kb?.url, "http://localhost:8000/mcp");
-		assert.notEqual(real.mcpServers.kb.enabled, false, "the host needs the server enabled");
-
-		const { config, disabled } = containerMcpConfig(real);
-
-		assert.deepEqual(disabled, ["kb"]);
-		assert.equal(config.mcpServers.kb.enabled, false);
-		assert.deepEqual({ ...config.mcpServers.kb, enabled: undefined }, { ...real.mcpServers.kb, enabled: undefined }, "nothing else changes");
+	it("registers the knowledge base on QMD's HTTP endpoint, without OAuth (docs/tasks/qmd-kb.md)", () => {
+		assert.deepEqual(Object.keys(real.mcpServers), ["kb"], "the server name stays kb");
+		assert.equal(kb.url, "http://localhost:8181/mcp");
+		assert.equal(kb.oauth, undefined, "QMD has no authentication");
+		assert.notEqual(kb.enabled, false, "the host needs the server enabled");
+		assert.match(String(kb.description), /QMD/);
+		assert.match(String(kb.description), /read-only/);
 	});
 
-	it("holds no token, secret or machine-specific path", () => {
-		const kb = real.mcpServers.kb as { headers?: unknown; env?: unknown; oauth?: Record<string, unknown> };
-		// Pi signs in with weaver's copy of its Client ID Metadata Document (gh-pages) and keeps the tokens in its auth store.
-		assert.equal(kb.headers, undefined, "an Authorization header would be a static token");
-		assert.equal(kb.env, undefined);
-		assert.deepEqual(Object.keys(kb.oauth ?? {}).sort(), ["clientId", "scope"]);
-		assert.equal(kb.oauth?.clientId, "https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json");
-		assert.doesNotMatch(text, /\/Users\/|\/home\/|~\/|\$\{|"!/, "a home path, an environment variable or a command value");
-	});
-
-	it("hides the write tool and declares only the search and the index status directly", () => {
-		const kb = real.mcpServers.kb as { exposure?: string; toolExposure?: Record<string, string> };
+	it("declares query and status directly, loads get and multi_get through tool_search, hides metadata", () => {
 		assert.equal(kb.exposure, "deferred");
-		// index_status has no parameters and helps exactly when a search comes back empty (docs/tasks/kb-sources-status.md).
-		assert.deepEqual(kb.toolExposure, { search_knowledge_base: "direct", index_status: "direct", ingest_url: "hidden" });
-		assert.equal(containerMcpConfig(real).config.mcpServers.kb.enabled, false, "the container still switches the knowledge base off");
+		// status has no parameters and helps exactly when a search comes back empty (docs/research/qmd-kb.md, Q5).
+		assert.deepEqual(kb.toolExposure, { query: "direct", status: "direct", metadata: "hidden" });
+	});
+
+	it("is reached from the container through host.docker.internal, with nothing else changed (decision of 30.11.2026)", () => {
+		const { config, disabled, reached } = containerMcpConfig(real);
+		assert.deepEqual(reached, ["kb"]);
+		assert.deepEqual(disabled, []);
+		assert.equal(config.mcpServers.kb.url, "http://host.docker.internal:8181/mcp");
+		assert.notEqual(config.mcpServers.kb.enabled, false);
+		assert.deepEqual({ ...config.mcpServers.kb, url: undefined }, { ...kb, url: undefined }, "nothing else changes");
+	});
+
+	it("holds no token, secret, machine-specific path or field Pi does not know", () => {
+		const entry = kb as Record<string, unknown>;
+		assert.equal(entry.headers, undefined, "an Authorization header would be a static token");
+		assert.equal(entry.env, undefined);
+		assert.deepEqual(Object.keys(entry).sort(), ["description", "exposure", "toolExposure", "url"]);
+		assert.doesNotMatch(text, /\/Users\/|\/home\/|~\/|\$\{|"!|0\.0\.0\.0/, "a home path, an environment variable, a command value or a wildcard bind");
 	});
 
 	it("is used by no subagent: a subagent with an mcp:kb tool does not start while the server is down", () => {
@@ -141,6 +196,8 @@ describe("the repository's agent/mcp.json", () => {
 			.filter((file) => file.endsWith(".md"))
 			.map((file) => parseAgent(readFileSync(join(agentsDir, file), "utf-8")));
 		assert.ok(agents.length >= 4);
-		assert.deepEqual(toolOverrides(agents, ["kb"]), {}, "see docs/research/granary-kb-auth.md, P5");
+		for (const { name, tools } of agents) {
+			assert.ok(!(tools ?? []).some((tool) => tool.startsWith("mcp:")), `${name} lists an mcp: tool; see docs/research/granary-kb-auth.md, P5`);
+		}
 	});
 });

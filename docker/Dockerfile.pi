@@ -37,8 +37,9 @@ ENV HOME=/home/node \
 COPY --chown=node:node . /home/node/dev/weaver
 
 # Link the versioned agent files (settings, models.json with the OpenRouter routing, prompts),
-# switch off MCP servers that run only on the host (the knowledge base) and their subagent
-# tools, and install the pinned packages from settings.json.
+# point the knowledge base (kb, QMD on the host) at host.docker.internal, switch off every other
+# MCP server that runs only on the host and its subagent tools, and install the pinned packages
+# from settings.json.
 RUN /home/node/dev/weaver/scripts/link.sh \
   && node /home/node/dev/weaver/scripts/container-config.ts "$PI_CODING_AGENT_DIR" \
   && node -e 'for (const p of require(process.argv[1]).packages) if (typeof p === "string" && p.startsWith("npm:")) console.log(p)' \
