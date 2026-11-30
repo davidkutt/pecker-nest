@@ -20,7 +20,7 @@
  *   read on events, never per frame.
  * - /meter prints context and cost, /meter context and /meter cost one of them; it works with
  *   /bird off too.
- * - /bird on|off switches it for this process; PI_NEST_BIRD=off starts Pi without it.
+ * - /bird on|off switches it for this process; PI_WEAVER_BIRD=off starts Pi without it.
  * - Without a UI (print and JSON mode, headless runs in the container) it does nothing.
  *
  * It only reads: Pi's events, the model of each answer, quality-gate.ts's session entries, the
@@ -45,8 +45,8 @@ import {
 } from "./lib/bird-meter.ts";
 import { advanceClock, noteInput, perch, perchInterval, startClock, WATCH_MS } from "./lib/bird-perch.ts";
 
-const STATUS_KEY = "nest-bird";
-const PERCH_KEY = "nest-bird-perch";
+const STATUS_KEY = "weaver-bird";
+const PERCH_KEY = "weaver-bird-perch";
 
 type Mode = "on" | "off";
 
@@ -56,7 +56,7 @@ function modeFrom(value: string | undefined): Mode | undefined {
 }
 
 export default function (pi: ExtensionAPI) {
-	let mode: Mode = modeFrom(process.env.PI_NEST_BIRD) ?? "on";
+	let mode: Mode = modeFrom(process.env.PI_WEAVER_BIRD) ?? "on";
 	let state = IDLE;
 	let clock = startClock(Date.now());
 	/** Context until compaction, the run's cost, notes and the compaction scene (lib/bird-meter.ts). */

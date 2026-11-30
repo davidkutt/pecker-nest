@@ -1,6 +1,6 @@
-# Pi with the pecker-nest configuration baked in, for headless runs (docker/pi-run.sh).
-# Build with scripts/build-image.sh, which labels the image with the repo's commit (nest.commit,
-# nest.dirty). pi-run.sh refuses an image without that label or built from another commit.
+# Pi with the weaver configuration baked in, for headless runs (docker/pi-run.sh).
+# Build with scripts/build-image.sh, which labels the image with the repo's commit (weaver.commit,
+# weaver.dirty). pi-run.sh refuses an image without that label or built from another commit.
 #
 # Based on the plain-Docker example in Pi's containerization docs, plus Python, uv and pnpm.
 # No credentials are baked in: pi-run.sh passes the OpenRouter key at run time.
@@ -25,7 +25,7 @@ RUN mkdir -p /sessions /workspace/node_modules && chown -R node:node /sessions /
   && chmod -R a+rwX /sessions /workspace
 
 # The node user (uid 1000) runs Pi; pi-run.sh may run it as the host uid instead, so HOME stays
-# writable for any uid. agent/settings.json loads the package from ~/dev/pecker-nest.
+# writable for any uid. agent/settings.json loads the package from ~/dev/weaver.
 USER node
 ENV HOME=/home/node \
   PI_CODING_AGENT_DIR=/home/node/.pi/agent \
@@ -34,13 +34,13 @@ ENV HOME=/home/node \
   UV_LINK_MODE=copy \
   UV_PROJECT_ENVIRONMENT=/home/node/venv \
   npm_config_store_dir=/home/node/.pnpm-store
-COPY --chown=node:node . /home/node/dev/pecker-nest
+COPY --chown=node:node . /home/node/dev/weaver
 
 # Link the versioned agent files (settings, models.json with the OpenRouter routing, prompts),
 # switch off MCP servers that run only on the host (the knowledge base) and their subagent
 # tools, and install the pinned packages from settings.json.
-RUN /home/node/dev/pecker-nest/scripts/link.sh \
-  && node /home/node/dev/pecker-nest/scripts/container-config.ts "$PI_CODING_AGENT_DIR" \
+RUN /home/node/dev/weaver/scripts/link.sh \
+  && node /home/node/dev/weaver/scripts/container-config.ts "$PI_CODING_AGENT_DIR" \
   && node -e 'for (const p of require(process.argv[1]).packages) if (typeof p === "string" && p.startsWith("npm:")) console.log(p)' \
     "$PI_CODING_AGENT_DIR/settings.json" | xargs -r -n1 pi install \
   && pi list \

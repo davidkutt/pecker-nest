@@ -1,7 +1,7 @@
 /**
  * The Cursor capture hook of docs/research/cursor-hooks.md: what a log line holds and what it never
  * holds, that every event is let through, and the install path through scripts/link.sh. HOME is a
- * scratch directory with ~/dev/pecker-nest pointing at this checkout; Cursor itself is not needed.
+ * scratch directory with ~/dev/weaver pointing at this checkout; Cursor itself is not needed.
  * Payloads follow the shapes in cursor.com/docs/hooks (read 16.11.2026) with invented paths, plus
  * marker strings that must never reach the log.
  */
@@ -15,11 +15,11 @@ import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import { allowAnswer, capture, followupRounds, PERMISSION_HOOKS, type Shape, shapeOf, stopTestAnswer } from "../cursor/capture/capture.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NODE_SH = join(NEST, "cursor/node.sh");
-const PROBE = join(NEST, "cursor/capture/probe.sh");
-const TEMPLATE = join(NEST, "cursor/capture/hooks.json");
-const LINK = join(NEST, "scripts/link.sh");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const NODE_SH = join(WEAVER, "cursor/node.sh");
+const PROBE = join(WEAVER, "cursor/capture/probe.sh");
+const TEMPLATE = join(WEAVER, "cursor/capture/hooks.json");
+const LINK = join(WEAVER, "scripts/link.sh");
 const NODE_DIR = dirname(process.execPath);
 
 /** Every hook name in cursor.com/docs/hooks, read 16.11.2026. */
@@ -90,21 +90,21 @@ after(() => {
 });
 
 function scratch(): string {
-	const dir = mkdtempSync(join(tmpdir(), "nest-cursor-capture-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-cursor-capture-"));
 	dirs.push(dir);
 	return dir;
 }
 
-/** A scratch HOME with ~/dev/pecker-nest pointing at this checkout, as link.sh requires. */
+/** A scratch HOME with ~/dev/weaver pointing at this checkout, as link.sh requires. */
 function scratchHome(): string {
 	const home = scratch();
 	mkdirSync(join(home, "dev"));
-	symlinkSync(NEST, join(home, "dev", "pecker-nest"));
+	symlinkSync(WEAVER, join(home, "dev", "weaver"));
 	return home;
 }
 
 function logLines(home: string): Record<string, unknown>[] {
-	const file = join(home, ".local/state/pecker-nest/cursor/capture.jsonl");
+	const file = join(home, ".local/state/weaver/cursor/capture.jsonl");
 	if (!existsSync(file)) return [];
 	return readFileSync(file, "utf-8")
 		.trim()
@@ -219,8 +219,8 @@ describe("capture: answers", () => {
 
 describe("capture as a process", () => {
 	function recordNode(home: string, node = process.execPath) {
-		mkdirSync(join(home, ".config/pecker-nest"), { recursive: true });
-		writeFileSync(join(home, ".config/pecker-nest/cursor-node"), `${node}\n`);
+		mkdirSync(join(home, ".config/weaver"), { recursive: true });
+		writeFileSync(join(home, ".config/weaver/cursor-node"), `${node}\n`);
 	}
 
 	function hook(home: string, event: string, input: string) {
@@ -240,7 +240,7 @@ describe("capture as a process", () => {
 		const env = lines[0].env as { PATH: string; onPath: Record<string, string | null>; node: string };
 		assert.equal(env.PATH, "/usr/bin:/bin");
 		assert.equal(env.onPath.node, existsSync("/usr/bin/node") ? "/usr/bin/node" : null);
-		assertNoSecrets(readFileSync(join(home, ".local/state/pecker-nest/cursor/capture.jsonl"), "utf-8"));
+		assertNoSecrets(readFileSync(join(home, ".local/state/weaver/cursor/capture.jsonl"), "utf-8"));
 	});
 
 	it("allows a malformed payload and logs that it was one", () => {
@@ -260,8 +260,8 @@ describe("capture as a process", () => {
 	it("answers the follow-up test from the switch file", () => {
 		const home = scratch();
 		recordNode(home);
-		mkdirSync(join(home, ".local/state/pecker-nest/cursor"), { recursive: true });
-		writeFileSync(join(home, ".local/state/pecker-nest/cursor/capture-followups"), "1\n");
+		mkdirSync(join(home, ".local/state/weaver/cursor"), { recursive: true });
+		writeFileSync(join(home, ".local/state/weaver/cursor/capture-followups"), "1\n");
 		const run = hook(home, "stop", JSON.stringify(PAYLOADS.stop));
 		assert.match(JSON.parse(run.stdout).followup_message, /follow-up 1 of 1/);
 	});
@@ -312,7 +312,7 @@ describe("capture as a process", () => {
 		const lines = logLines(home);
 		assert.equal(lines.length, 12, "every probe wrote exactly one line that parses");
 		assert.deepEqual([...new Set(lines.map((line) => line.probe))].sort(), [...forms].sort());
-		assert.ok(!existsSync(join(home, ".local/state/pecker-nest/cursor/capture.lock")), "the lock is gone");
+		assert.ok(!existsSync(join(home, ".local/state/weaver/cursor/capture.lock")), "the lock is gone");
 	});
 });
 
@@ -339,14 +339,14 @@ describe("cursor/capture/hooks.json", () => {
 		for (const [event, entries] of Object.entries(template.hooks)) {
 			const capturing = entries.filter((entry) => String(entry.command).includes("capture/capture.ts"));
 			assert.equal(capturing.length, 1, `${event} has one capture command`);
-			assert.equal(capturing[0].command, `@NEST_DIR@/cursor/node.sh capture/capture.ts ${event}`);
+			assert.equal(capturing[0].command, `@WEAVER_DIR@/cursor/node.sh capture/capture.ts ${event}`);
 		}
 		const probes = template.hooks.sessionStart.map((entry) => String(entry.command)).filter((command) => command.includes("probe.sh"));
 		assert.deepEqual(probes, [
-			"@NEST_DIR@/cursor/capture/probe.sh sessionStart absolute",
-			"./hooks/pecker-nest-probe.sh sessionStart relative",
-			"~/.cursor/hooks/pecker-nest-probe.sh sessionStart tilde",
-			"$HOME/.cursor/hooks/pecker-nest-probe.sh sessionStart home-variable",
+			"@WEAVER_DIR@/cursor/capture/probe.sh sessionStart absolute",
+			"./hooks/weaver-probe.sh sessionStart relative",
+			"~/.cursor/hooks/weaver-probe.sh sessionStart tilde",
+			"$HOME/.cursor/hooks/weaver-probe.sh sessionStart home-variable",
 		]);
 	});
 });
@@ -368,9 +368,9 @@ describe("scripts/link.sh --cursor-capture", () => {
 		assert.equal(readFileSync(join(home, ".cursor", backups[0]), "utf-8"), '{"version":1,"hooks":{}}\n');
 
 		const written = readFileSync(join(home, ".cursor/hooks.json"), "utf-8");
-		assert.equal(written, readFileSync(TEMPLATE, "utf-8").replaceAll("@NEST_DIR@", NEST));
-		assert.equal(readFileSync(join(home, ".config/pecker-nest/cursor-node"), "utf-8"), `${join(NODE_DIR, "node")}\n`);
-		assert.equal(readlinkSync(join(home, ".cursor/hooks/pecker-nest-probe.sh")), PROBE);
+		assert.equal(written, readFileSync(TEMPLATE, "utf-8").replaceAll("@WEAVER_DIR@", WEAVER));
+		assert.equal(readFileSync(join(home, ".config/weaver/cursor-node"), "utf-8"), `${join(NODE_DIR, "node")}\n`);
+		assert.equal(readlinkSync(join(home, ".cursor/hooks/weaver-probe.sh")), PROBE);
 		assert.ok(!existsSync(join(home, "pi-agent")), "the capture switch leaves Pi's links alone");
 	});
 
@@ -394,7 +394,7 @@ describe("scripts/link.sh --cursor-capture", () => {
 		const lines = logLines(home);
 		assert.equal(lines.length, commands);
 		assert.deepEqual(new Set(lines.filter((line) => line.probe).map((line) => line.probe)), new Set(["absolute", "relative", "tilde", "home-variable"]));
-		assertNoSecrets(readFileSync(join(home, ".local/state/pecker-nest/cursor/capture.jsonl"), "utf-8"));
+		assertNoSecrets(readFileSync(join(home, ".local/state/weaver/cursor/capture.jsonl"), "utf-8"));
 	});
 
 	it("is idempotent and --check reports it", () => {
@@ -414,15 +414,15 @@ describe("scripts/link.sh --cursor-capture", () => {
 		mkdirSync(join(home, ".cursor"));
 		writeFileSync(join(home, ".cursor/hooks.json"), '{"version":1,"hooks":{}}\n');
 		assert.equal(link(home, "--cursor-capture").status, 0);
-		mkdirSync(join(home, ".local/state/pecker-nest/cursor"), { recursive: true });
-		writeFileSync(join(home, ".local/state/pecker-nest/cursor/capture.jsonl"), "{}\n");
+		mkdirSync(join(home, ".local/state/weaver/cursor"), { recursive: true });
+		writeFileSync(join(home, ".local/state/weaver/cursor/capture.jsonl"), "{}\n");
 
 		const off = link(home, "--cursor-capture-off");
 		assert.equal(off.status, 0, off.stderr);
 		assert.ok(!existsSync(join(home, ".cursor/hooks.json")));
-		assert.throws(() => lstatSync(join(home, ".cursor/hooks/pecker-nest-probe.sh")));
+		assert.throws(() => lstatSync(join(home, ".cursor/hooks/weaver-probe.sh")));
 		assert.match(off.stdout, /earlier hooks\.json is .*hooks\.json\.bak\.\d{14}/);
-		assert.ok(existsSync(join(home, ".local/state/pecker-nest/cursor/capture.jsonl")));
+		assert.ok(existsSync(join(home, ".local/state/weaver/cursor/capture.jsonl")));
 		assert.equal(link(home, "--check", "--cursor-capture-off").status, 0);
 	});
 

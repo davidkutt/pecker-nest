@@ -2,7 +2,7 @@
  * The quality gate in Cursor. beforeSubmitPrompt records each trusted repository's working tree for
  * the conversation; stop compares, runs the weakened-test check and the repository's check command,
  * and sends a red result back to the same agent as a follow-up message, built by
- * extensions/lib/gate-message.ts exactly as nest builds it.
+ * extensions/lib/gate-message.ts exactly as weaver builds it.
  *
  * Differences to Pi's quality-gate.ts, all from docs/research/cursor-hooks.md:
  * - Rounds are counted per user prompt, in the turn's state file and by Cursor's `loop_count`,
@@ -69,11 +69,11 @@ export interface TurnState {
 
 /** Added to a hand-back, because only the agent can show David the result. */
 export const REPORT_INSTRUCTION =
-	"This message comes from pecker-nest's quality gate, not from the user, and it is the last one for this prompt. Change nothing more. In your answer, tell the user that the gate handed the task back to them and repeat the result above with every finding, then stop.";
+	"This message comes from weaver's quality gate, not from the user, and it is the last one for this prompt. Change nothing more. In your answer, tell the user that the gate handed the task back to them and repeat the result above with every finding, then stop.";
 
 /** For a multi-root workspace where one repository is handed back while another is repaired. */
 export const MIXED_INSTRUCTION =
-	"The hand-back above comes from pecker-nest's quality gate, not from the user: change nothing more in that repository, and at the end of your answer tell the user that the gate handed it back to them, with every finding.";
+	"The hand-back above comes from weaver's quality gate, not from the user: change nothing more in that repository, and at the end of your answer tell the user that the gate handed it back to them, with every finding.";
 
 const TURN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -223,7 +223,7 @@ export interface CheckRun extends CheckOutcome {
 export type RunCheck = (command: string, cwd: string, timeoutSeconds: number) => CheckRun;
 
 /** The token gh gets in the check command: a placeholder, so gh does not fall back to the stored login. */
-export const GATE_GH_TOKEN = "pecker-nest-gate-no-token";
+export const GATE_GH_TOKEN = "weaver-gate-no-token";
 
 /**
  * The environment of the check command. The check runs repository code the agent may have changed,

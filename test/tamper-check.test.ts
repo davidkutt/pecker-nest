@@ -96,7 +96,7 @@ function sh(cwd: string, ...args: string[]) {
 }
 
 function repo(files: Record<string, string>): string {
-	const dir = mkdtempSync(join(tmpdir(), "nest-tamper-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-tamper-"));
 	dirs.push(dir);
 	for (const [path, content] of Object.entries(files)) {
 		mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -391,6 +391,6 @@ describe("weakened-test check helpers", () => {
 		const withUntracked = snapshotTree(dir);
 		assert.notEqual(withUntracked, before);
 		assert.equal(sh(dir, "status", "--porcelain").trim(), "?? b.ts", "the index is untouched");
-		assert.equal(snapshotTree(mkdtempSync(join(tmpdir(), "nest-tamper-nogit-"))), undefined);
+		assert.equal(snapshotTree(mkdtempSync(join(tmpdir(), "weaver-tamper-nogit-"))), undefined);
 	});
 });

@@ -1,7 +1,7 @@
 /**
  * Capture hook for Cursor, Part 1 of docs/tasks/cursor-adapter.md. cursor/capture/hooks.json
  * registers it for every agent hook event; scripts/link.sh --cursor-capture installs that file as
- * ~/.cursor/hooks.json. Each call appends one line to ~/.local/state/pecker-nest/cursor/capture.jsonl
+ * ~/.cursor/hooks.json. Each call appends one line to ~/.local/state/weaver/cursor/capture.jsonl
  * and lets the action through.
  *
  * A line holds the event, the payload's key names with value types and lengths, the ids that tie
@@ -14,7 +14,7 @@
  * Answers: `{"permission":"allow"}` for permission hooks, `{"continue":true}` for
  * beforeSubmitPrompt, `{}` otherwise, also when the payload is not JSON or anything here fails.
  * One opt-in exception for questions C3 and C4: while
- * ~/.local/state/pecker-nest/cursor/capture-followups holds a number N, `stop` answers a harmless
+ * ~/.local/state/weaver/cursor/capture-followups holds a number N, `stop` answers a harmless
  * follow-up message N times per conversation and then a `user_message`, so the log shows how Cursor
  * counts follow-up rounds and whether it shows that message.
  */
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 /** Where the capture log and the follow-up switch live, below the home directory. */
 export function captureDir(home: string = homedir()): string {
-	return join(home, ".local", "state", "pecker-nest", "cursor");
+	return join(home, ".local", "state", "weaver", "cursor");
 }
 
 export const LOG_FILE = "capture.jsonl";
@@ -241,11 +241,11 @@ export function stopTestAnswer(payload: Record<string, unknown>, rounds: number)
 	const done = payload.loop_count;
 	if (done < rounds) {
 		return {
-			answer: { followup_message: `pecker-nest capture test: follow-up ${done + 1} of ${rounds}. Reply with the single word ok and do nothing else.` },
+			answer: { followup_message: `weaver capture test: follow-up ${done + 1} of ${rounds}. Reply with the single word ok and do nothing else.` },
 			round: done + 1,
 		};
 	}
-	return { answer: { user_message: `pecker-nest capture test: no further follow-up (loop_count ${done}). Note whether you can see this line in Cursor.` } };
+	return { answer: { user_message: `weaver capture test: no further follow-up (loop_count ${done}). Note whether you can see this line in Cursor.` } };
 }
 
 export interface CaptureOptions {

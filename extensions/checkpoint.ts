@@ -5,8 +5,8 @@
  * - `/rewind` lists the latest checkpoints and restores the one you pick. It saves the current
  *   state first, so a rewind can itself be rewound.
  * - `/checkpoints` lists them.
- * - Only in git repositories; the last 30 are kept under `refs/nest/checkpoints/`.
- * - PI_NEST_CHECKPOINT=off turns it off for a process.
+ * - Only in git repositories; the last 30 are kept under `refs/weaver/checkpoints/`.
+ * - PI_WEAVER_CHECKPOINT=off turns it off for a process.
  *
  * Checkpoints never touch your index, branch or stash, and never include ignored files.
  */
@@ -14,7 +14,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Checkpoint, createCheckpoint, listCheckpoints, restoreCheckpoint } from "./lib/checkpoint.ts";
 
-const CUSTOM_TYPE = "nest-checkpoint";
+const CUSTOM_TYPE = "weaver-checkpoint";
 
 function describe(checkpoint: Checkpoint): string {
 	const time = new Date(checkpoint.time).toLocaleString();
@@ -22,7 +22,7 @@ function describe(checkpoint: Checkpoint): string {
 }
 
 export default function (pi: ExtensionAPI) {
-	const enabled = process.env.PI_NEST_CHECKPOINT !== "off";
+	const enabled = process.env.PI_WEAVER_CHECKPOINT !== "off";
 	let warned = false;
 
 	function save(ctx: ExtensionContext, label: string): Checkpoint | undefined {

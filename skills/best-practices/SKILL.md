@@ -10,7 +10,7 @@ The knowledge base is the `kb` MCP server: David's Markdown notes and web pages 
 | Tool | Use |
 | --- | --- |
 | `mcp__kb__search_knowledge_base` | Search. Declared directly; start here. |
-| `mcp__kb__index_status` | What grove has indexed per source: the commit it read, its pull state, skipped and failed notes, excluded paths. Declared directly; no parameters. |
+| `mcp__kb__index_status` | What granary has indexed per source: the commit it read, its pull state, skipped and failed notes, excluded paths. Declared directly; no parameters. |
 | `mcp__kb__get_document` | Read a whole document that a search hit names. Load it with `tool_search` first. |
 | `mcp__kb__list_sources` | List what the knowledge base holds. Load it with `tool_search` first. |
 

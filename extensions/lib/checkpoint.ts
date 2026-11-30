@@ -6,18 +6,18 @@ import { join } from "node:path";
 /**
  * Git checkpoints of the whole working tree, taken without touching your index, branch or stash:
  * files go into a temporary index, become a commit object, and a ref under
- * `refs/nest/checkpoints/` keeps it. Tracked and untracked files count; ignored files
+ * `refs/weaver/checkpoints/` keeps it. Tracked and untracked files count; ignored files
  * (node_modules, .env) are neither saved nor ever deleted by a restore.
  */
 
-export const REF_PREFIX = "refs/nest/checkpoints/";
+export const REF_PREFIX = "refs/weaver/checkpoints/";
 export const KEEP = 30;
 
 const IDENTITY = {
-	GIT_AUTHOR_NAME: "pecker-nest",
-	GIT_AUTHOR_EMAIL: "nest@localhost",
-	GIT_COMMITTER_NAME: "pecker-nest",
-	GIT_COMMITTER_EMAIL: "nest@localhost",
+	GIT_AUTHOR_NAME: "weaver",
+	GIT_AUTHOR_EMAIL: "weaver@localhost",
+	GIT_COMMITTER_NAME: "weaver",
+	GIT_COMMITTER_EMAIL: "weaver@localhost",
 };
 
 function git(cwd: string, args: string[], env: Record<string, string> = {}): string {
@@ -64,7 +64,7 @@ export function listCheckpoints(cwd: string): Checkpoint[] {
 		.filter(Boolean)
 		.map((line) => {
 			const [ref, commit, subject] = line.split("\0");
-			return { ref, commit, time: Number(ref.slice(REF_PREFIX.length)), label: subject.replace(/^nest checkpoint: /, "") };
+			return { ref, commit, time: Number(ref.slice(REF_PREFIX.length)), label: subject.replace(/^weaver checkpoint: /, "") };
 		})
 		.filter((checkpoint) => Number.isFinite(checkpoint.time));
 }
@@ -76,7 +76,7 @@ export function listCheckpoints(cwd: string): Checkpoint[] {
 export function createCheckpoint(cwd: string, label: string, now = Date.now()): Checkpoint | undefined {
 	const root = repoRoot(cwd);
 	if (!root) return undefined;
-	const scratch = mkdtempSync(join(tmpdir(), "nest-checkpoint-"));
+	const scratch = mkdtempSync(join(tmpdir(), "weaver-checkpoint-"));
 	const index = { GIT_INDEX_FILE: join(scratch, "index") };
 	try {
 		const head = headCommit(root);
@@ -85,14 +85,14 @@ export function createCheckpoint(cwd: string, label: string, now = Date.now()): 
 		const tree = git(root, ["write-tree"], index).trim();
 		const latest = listCheckpoints(root)[0];
 		if (latest && git(root, ["rev-parse", `${latest.commit}^{tree}`]).trim() === tree) return latest;
-		const subject = `nest checkpoint: ${label.replace(/\s+/g, " ").trim().slice(0, 72) || "(no label)"}`;
+		const subject = `weaver checkpoint: ${label.replace(/\s+/g, " ").trim().slice(0, 72) || "(no label)"}`;
 		const commit = git(root, ["commit-tree", tree, ...(head ? ["-p", head] : []), "-m", subject], IDENTITY).trim();
 		let time = now;
 		while (listCheckpoints(root).some((checkpoint) => checkpoint.time === time)) time++;
 		const ref = `${REF_PREFIX}${time}`;
 		git(root, ["update-ref", ref, commit]);
 		for (const old of listCheckpoints(root).slice(KEEP)) git(root, ["update-ref", "-d", old.ref]);
-		return { ref, commit, time, label: subject.replace(/^nest checkpoint: /, "") };
+		return { ref, commit, time, label: subject.replace(/^weaver checkpoint: /, "") };
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}

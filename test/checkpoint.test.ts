@@ -16,7 +16,7 @@ function git(cwd: string, ...args: string[]) {
 }
 
 function repo(commit = true): string {
-	const dir = mkdtempSync(join(tmpdir(), "nest-cp-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-cp-"));
 	dirs.push(dir);
 	git(dir, "init", "-q");
 	writeFileSync(join(dir, ".gitignore"), "ignored.txt\n");
@@ -30,7 +30,7 @@ function repo(commit = true): string {
 
 describe("checkpoints", () => {
 	it("are undefined outside git", () => {
-		const dir = mkdtempSync(join(tmpdir(), "nest-cp-plain-"));
+		const dir = mkdtempSync(join(tmpdir(), "weaver-cp-plain-"));
 		dirs.push(dir);
 		assert.equal(repoRoot(dir), undefined);
 		assert.equal(createCheckpoint(dir, "x"), undefined);

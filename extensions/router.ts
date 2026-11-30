@@ -30,7 +30,7 @@
  * entries `pi.virtual-model-state`), so they follow /tree, forks and compaction, and the session
  * report can count escalations per reason and per strong model. States written before /strong
  * existed carry `tier: "glm"` and still read as GLM. A model ruled out at request time is
- * recorded too (custom entry `nest-router-fallback`: which model, why, what took over). Switching
+ * recorded too (custom entry `weaver-router-fallback`: which model, why, what took over). Switching
  * models costs one prompt-cache miss. Pattern: docs/virtual-models.md in Pi.
  */
 

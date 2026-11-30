@@ -5,7 +5,7 @@
  */
 
 /** The session entry (`type: "custom"`) that ties a response ID to the provider that served it. */
-export const PROVIDER_ENTRY = "nest-provider";
+export const PROVIDER_ENTRY = "weaver-provider";
 
 export interface ProviderRecord {
 	/** The response's ID as Pi stores it on the assistant message (`responseId`). */

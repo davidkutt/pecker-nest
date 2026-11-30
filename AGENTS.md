@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for every agent working on pecker-nest (Pi, Cursor, Claude Code and others). `CLAUDE.md` only points
+Rules for every agent working on weaver (Pi, Cursor, Claude Code and others). `CLAUDE.md` only points
 here. What the repository is and where things live: [README.md](README.md); setup and acceptance tests:
 [docs/SETUP.md](docs/SETUP.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
@@ -16,7 +16,7 @@ here. What the repository is and where things live: [README.md](README.md); setu
   `clean -f`, rebase of pushed commits, history rewrite or branch deletion.
 - **Secrets:** never print, paste or commit a secret, token, key or value from `.env`, also not in logs,
   pull request descriptions or chat. The OpenRouter login lives in Pi's own store and the container key in
-  the macOS Keychain (`pecker-nest-container-key`); never read them out.
+  the macOS Keychain (`weaver-container-key`); never read them out.
 - **This repository is public.** Nothing confidential from David's employer. David stays pseudonymous: call
   him David or `davidkutt`, never by his full name, private email address or other personal details. Field
   notes describe private repositories, so they stay local (`field-notes/` is git-ignored except README and
@@ -48,13 +48,13 @@ required; if it is not available, say so in the pull request).
 
 ## Repository rules
 
-- **nest is never built with nest.** Changes to this repository are made in Claude Code or Cursor. In Pi,
+- **weaver is never built with weaver.** Changes to this repository are made in Claude Code or Cursor. In Pi,
   the safety gate counts this checkout, Pi's agent directory, Claude Code's config directory and
   `~/.agents` as the harness and refuses writes to them.
 - **One rule set.** Safety, protection, gate and weakened-test decisions live once, as pure functions in
   `extensions/lib/` with unit tests in `test/`. Pi's extensions and the Cursor adapter only translate
   payloads and results. Never weaken the safety gate, the harness protection or the weakened-test check
-  to make something pass; a change to `extensions/lib/` keeps nest's behaviour and tests unless the task
+  to make something pass; a change to `extensions/lib/` keeps weaver's behaviour and tests unless the task
   says otherwise.
 - **Logs and reports hold counts and paths only:** never file contents, prompts, command output or keys
   (session report, provider log, hooks, Cursor capture, `doctor.sh`).
@@ -67,11 +67,11 @@ required; if it is not available, say so in the pull request).
 - **No new third-party code** (npm dependency, Pi package, plugin, skill or MCP server) without David.
   `extensions/vendor/` stays an unchanged copy of Pi's examples. Pinned versions (pi-subagents in
   `agent/settings.json`, Pi in `package.json`) change only with `npm run e2e` green.
-- **No machine-specific path in the repository.** The checkout lives at `~/dev/pecker-nest`; paths under
+- **No machine-specific path in the repository.** The checkout lives at `~/dev/weaver`; paths under
   the home directory are built at link time (`scripts/link.sh`). Shell scripts run under macOS bash 3.2.
 - **Docs:** `README.md` is English and keeps its layout tree in sync. `docs/SETUP.md`, `docs/RUNBOOK.md`
   and `docs/v1-notes.md` are German, in the existing voice; `docs/tasks/`, `docs/research/` and
-  `docs/HOW-TO-USE.md` are English. `docs/HOW-TO-USE.md` holds DOs and DON'Ts for the person driving nest,
+  `docs/HOW-TO-USE.md` are English. `docs/HOW-TO-USE.md` holds DOs and DON'Ts for the person driving weaver,
   one line each, with the source.
   Findings and deviations go into `docs/v1-notes.md` as a dated "Update" section with "Getestet" and
   "Nicht getestet"; decisions into the "Entschieden" table of `docs/RUNBOOK.md`. A task brief from the

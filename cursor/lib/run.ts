@@ -22,7 +22,7 @@ export function neutralAnswer(kind: HookKind): Record<string, unknown> {
 
 /** The answer when the hook cannot decide: deny for the permission hooks, neutral otherwise. */
 export function failureAnswer(kind: HookKind, reason: string): Record<string, unknown> {
-	if (kind === "permission") return denyAnswer(`the pecker-nest hook could not check this (${reason})`, true);
+	if (kind === "permission") return denyAnswer(`the weaver hook could not check this (${reason})`, true);
 	return neutralAnswer(kind);
 }
 
