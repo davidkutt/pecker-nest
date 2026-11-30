@@ -104,7 +104,7 @@ Reihenfolge einhalten: erst das Repo auf GitHub umbenennen, dann den PR in `gh-p
    end
    ```
 
-8. Pi neu bei granary anmelden, weil sich die Client-ID geändert hat. Die Keycloak-Policy `mcp-pi` prüft nur den Host `davidkutt.github.io` und bleibt, wie sie ist.
+8. Pi neu bei granary anmelden, weil sich die Client-ID geändert hat. Die Keycloak-Policy `mcp-pi` prüft nur den Host `davidkutt.github.io` und bleibt, wie sie ist. Seit dem 30.11. entfällt dieser Schritt: `kb` ist QMD ohne Anmeldung (RUNBOOK, M3).
 
    bash/zsh und fish gleich:
 

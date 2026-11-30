@@ -79,7 +79,7 @@ Extensions laufen mit deinen Rechten im Pi-Prozess. Lies sie deshalb, bevor du `
 | `scripts/weaver-review.ts`, `skills/weaver-review` | Review pro Pull Request: Fakten zum PR (Zeitfenster, Pi-Sessions darin, Einträge des Cursor-Adapters, CI, geprüfte Konfiguration) und die Muster über gespeicherte Reviews; der Skill nur für Claude Code und Cursor | Liest mit `gh` nur, schreibt nichts; das Review speicherst du selbst |
 | `agent/agents/*.md` | Die vier Rollen `scout`, `planner`, `worker`, `reviewer` | Modell und Tools je Rolle |
 | `docker/Dockerfile.pi`, `docker/pi-run.sh`, `docker/task.sh`, `scripts/build-image.sh` | Image und Headless-Läufe | Was in den Container kommt und was nicht; woher `pi-run.sh` den Key nimmt |
-| `scripts/doctor.sh`, `scripts/kb-sources.sh`, `scripts/probe-openrouter.ts` | Prüft, ob der Rechner bereit ist (liest nur; Docker-Daemon und Image nur mit `--docker`), dazu je Notiz-Ordner der Knowledge Base, ob der Checkout dem Stand auf GitHub entspricht; Live-Probe gegen OpenRouter, die du selbst startest | `kb-sources.sh` liest aus granarys `.env` nur `NOTES_DIR` und `NOTES_SOURCES`. Die Probe schickt echte Anfragen (ein paar Cent) |
+| `scripts/doctor.sh`, `scripts/kb-sources.sh`, `scripts/probe-openrouter.ts` | Prüft, ob der Rechner bereit ist (liest nur; Docker-Daemon und Image nur mit `--docker`), dazu je Collection der Knowledge Base, ob der Checkout dem Stand auf GitHub entspricht und der letzte Pull des Refresh-Jobs geklappt hat; Live-Probe gegen OpenRouter, die du selbst startest | `kb-sources.sh` liest aus QMDs Index-Datei nur die Pfade der Collections, dazu `refresh.json`, und startet nie `qmd`. Die Probe schickt echte Anfragen (ein paar Cent) |
 | `docs/v1-notes.md` | Abweichungen vom Plan, Prüfung von pi-subagents, was nicht getestet ist | – |
 
 Fremdcode: `pi-subagents@0.87.0` von npm, dazu zwei unveränderte Beispiele aus Pi (`extensions/vendor/`) und der Skill `grill-me` nach Matt Pocock (MIT). Was ich daran geprüft habe, steht in `docs/v1-notes.md` im Abschnitt „pi-subagents“.
@@ -210,13 +210,13 @@ Erster echter Headless-Lauf:
 
 Vorher zeigt `~/dev/weaver/scripts/doctor.sh --docker`, ob Daemon, Key und Image bereit sind; jetzt sollte keine Zeile mehr mit `FAIL` beginnen. Der Befehl ist in bash, zsh und fish derselbe.
 
-`pi-run.sh` gibt am Ende `result: ok`, die Exit-Codes von Setup, Modellliste und Gate und die geänderten Dateien aus. Die Logs liegen unter `~/dev/weaver/runs/` (`<id>.jsonl` und `<id>.stderr.log`). Im Container gibt es keine Knowledge Base; das ist so entschieden.
+`pi-run.sh` gibt am Ende `result: ok`, die Exit-Codes von Setup, Modellliste und Gate und die geänderten Dateien aus. Die Logs liegen unter `~/dev/weaver/runs/` (`<id>.jsonl` und `<id>.stderr.log`). Im Container erreicht Pi die Knowledge Base über `host.docker.internal`, sobald QMD auf dem Mac läuft (Runbook, M6, Test 14); sonst läuft es ohne sie.
 
 ## 7. Wie es weitergeht
 
-1. **Dogfooding:** [Runbook](RUNBOOK.md), M7: granary M3c.2 mit weaver bauen, danach undertext, Claude Code begleitet und schreibt Übergaben. Die Abnahmetests 1–13 laufen dabei mit.
+1. **Dogfooding:** [Runbook](RUNBOOK.md), M7: granary M3c.2 mit weaver bauen, danach undertext, Claude Code begleitet und schreibt Übergaben. Die Abnahmetests 1–14 laufen dabei mit.
 2. **Router verstehen:** Runbook, M5. `router/escalate` ist schon Standard.
-3. **Knowledge Base nutzen:** Runbook, M3. Der Server `kb` (granary) ist schon eingetragen; du startest granary und meldest dich einmal mit `pi mcp login kb` an.
+3. **Knowledge Base nutzen:** Runbook, M3. Der Server `kb` (QMD auf `http://localhost:8181/mcp`) ist schon eingetragen, ohne Anmeldung. Den QMD-Dienst richtet eine eigene Aufgabe im Notiz-Repo ein; danach zeigt `~/dev/weaver/scripts/doctor.sh` `PASS  knowledge base` (in bash, zsh und fish gleich).
 
 ## 8. Cursor (optional, 15 Minuten)
 
@@ -301,8 +301,10 @@ Danach Cursor neu starten. Die Trust-Liste (`~/.config/weaver/cursor-trusted`) u
 | „No endpoints found …“ beim Senden | Mit ZDR und `require_parameters` bleibt kein Provider übrig. Beim starken Modell weicht der Router selbst auf GLM 5.3 oder Flash aus und sagt es. Runbook, Abschnitt „Wenn Anfragen scheitern“. |
 | „gate.json ignored: this project is not trusted“ | In dem Repo `/trust` ausführen. |
 | Ein Befehl wird mit „Blocked by safety-gate“ abgelehnt | Absicht. Wenn du ihn wirklich willst, führ ihn selbst aus: `!befehl` in Pi oder im Terminal. |
-| `doctor.sh`: `WARN  kb sources: …` | Der Notiz-Checkout, aus dem granary indexiert, weicht vom Remote ab (anderer Branch, Commits dahinter oder davor, uncommittete Notizen, offene Pull Requests) oder ließ sich nicht prüfen (offline, kein `gh`, keine `.env` von granary). Die Zeile nennt den Fix. granary pullt nie selbst: Nach `git -C <ordner> pull --ff-only` in granary *Sync notes and URLs* oder das Intervall abwarten. `/kb-status` in einer Pi-Session zeigt dazu granarys Seite; Runbook, M3, „Stand der Knowledge Base prüfen“. |
-| Beim Start: „MCP servers need attention: kb …“ | Die Knowledge Base (granary) läuft nicht oder Pi ist dort nicht angemeldet. Pi arbeitet ohne sie weiter. `~/dev/weaver/scripts/doctor.sh` nennt in der Zeile `knowledge base:` den passenden Befehl; Runbook, M3. |
+| `doctor.sh`: `WARN  kb sources: …` | Der Notiz-Checkout einer Collection weicht vom Remote ab (anderer Branch, Commits dahinter oder davor, uncommittete Notizen, offene Pull Requests), der letzte Pull des Refresh-Jobs ist gescheitert oder übersprungen, oder die Prüfung ging nicht (offline, kein `gh`, keine Index-Datei `~/.config/qmd/granary.yml`). Die Zeile nennt den Fix. Danach auf den nächsten Lauf des Refresh-Jobs warten oder `git -C <ordner> pull --ff-only`, dann `qmd --index granary update` und `qmd --index granary embed`. `/kb-status` in einer Pi-Session zeigt dazu QMDs Seite; Runbook, M3, „Stand der Knowledge Base prüfen“. |
+| Beim Start: „MCP servers need attention: kb …“ | Der QMD-Dienst antwortet nicht. Pi arbeitet ohne Knowledge Base weiter. `~/dev/weaver/scripts/doctor.sh` nennt in der Zeile `knowledge base:` den Neustart (bash/zsh: `launchctl kickstart -k gui/$(id -u)/io.github.davidkutt.qmd-granary`, fish: `launchctl kickstart -k gui/(id -u)/io.github.davidkutt.qmd-granary`); in einer offenen Session danach `/mcp reconnect kb`. Runbook, M3. |
+| `curl http://localhost:8181/health` antwortet, `pi mcp list` aber nicht | QMD läuft unter einem anderen Port oder Index als im Vertrag (Runbook, M3). `agent/mcp.json` nicht ändern; den Dienst nach dem Vertrag einrichten. |
+| Container-Lauf ohne `mcp__kb__query`, obwohl QMD läuft | Der Container erreicht den Dienst nicht: QMD läuft ohne `QMD_ALLOWED_HOSTS=host.docker.internal` (Antwort 403), oder Docker Desktop reicht `host.docker.internal` nicht an den Loopback des Macs weiter (Test 14). Nie `--host 0.0.0.0`; den Befund in `docs/v1-notes.md` festhalten. |
 | `pi-run.sh`: „error: no container key …“ | Der Container-Key fehlt im Schlüsselbund (Schritt 6). Ein exportierter `OPENROUTER_API_KEY` zählt absichtlich nicht. |
 | `pi-run.sh`: „image weaver-pi is stale …“ | Das Image stammt nicht vom aktuellen Commit, hat kein Label (mit `docker build` von Hand gebaut) oder wurde mit uncommitteten Änderungen gebaut. `~/dev/weaver/scripts/build-image.sh` ausführen; liegt es an `agent/settings.json`, vorher `git checkout agent/settings.json`. Bewusst trotzdem starten: `env PI_RUN_ALLOW_STALE_IMAGE=1 …/pi-run.sh …`. |
 | Cursor lehnt jeden Befehl ab: „the hook cannot start Node“ | Das Node, das `link.sh --cursor` sich gemerkt hat, gibt es nicht mehr (Node-Update, `fnm uninstall`). `~/dev/weaver/scripts/link.sh --cursor` erneut ausführen; `scripts/doctor.sh --cursor` zeigt den Pfad. |
