@@ -4,7 +4,7 @@ description: A relentless interview to sharpen a plan or design before any code 
 disable-model-invocation: true
 ---
 
-<!-- Local change in pecker-nest (10.11.2026), not in the upstream skill: the paragraph "Questions about data are questions about code". Reason: in pecker-grove session 1, four answers about prefill and file formats had to be corrected afterwards, because the details only show in the data models and loaders. The other local changes are listed at the end of this file. -->
+<!-- Local change in weaver (10.11.2026), not in the upstream skill: the paragraph "Questions about data are questions about code". Reason: in granary session 1, four answers about prefill and file formats had to be corrected afterwards, because the details only show in the data models and loaders. The other local changes are listed at the end of this file. -->
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 

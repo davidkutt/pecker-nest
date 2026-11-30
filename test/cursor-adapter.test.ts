@@ -37,11 +37,11 @@ import { beforeReadFile, beforeShellExecution, PRE_TOOL_USE_MATCHER, preToolUse 
 import { handle } from "../cursor/lib/run.ts";
 import { isTrusted, worktreeMain } from "../cursor/lib/trust.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NODE_SH = join(NEST, "cursor/node.sh");
-const LINK = join(NEST, "scripts/link.sh");
-const TRUST = join(NEST, "scripts/cursor-trust.sh");
-const TEMPLATE = join(NEST, "cursor/hooks.json");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const NODE_SH = join(WEAVER, "cursor/node.sh");
+const LINK = join(WEAVER, "scripts/link.sh");
+const TRUST = join(WEAVER, "scripts/cursor-trust.sh");
+const TEMPLATE = join(WEAVER, "cursor/hooks.json");
 const NODE_DIR = dirname(process.execPath);
 
 const dirs: string[] = [];
@@ -49,7 +49,7 @@ after(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-function scratch(prefix = "nest-cursor-"): string {
+function scratch(prefix = "weaver-cursor-"): string {
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 	dirs.push(dir);
 	return dir;
@@ -70,7 +70,7 @@ const git = (cwd: string, ...args: string[]) => {
 
 /** A git repository with the given files, committed. */
 function repo(files: Record<string, string> = {}): string {
-	const root = scratch("nest-cursor-repo-");
+	const root = scratch("weaver-cursor-repo-");
 	git(root, "init", "-q");
 	write(root, { "README.md": "# demo\n", ...files });
 	git(root, "add", "-A");
@@ -79,12 +79,12 @@ function repo(files: Record<string, string> = {}): string {
 }
 
 /** A context with a scratch HOME. */
-function context(home = scratch("nest-cursor-home-")): AdapterContext {
-	return { home, nestDir: NEST, env: {}, now: () => new Date("2026-11-18T08:00:00Z") };
+function context(home = scratch("weaver-cursor-home-")): AdapterContext {
+	return { home, weaverDir: WEAVER, env: {}, now: () => new Date("2026-11-18T08:00:00Z") };
 }
 
 function trust(home: string, ...roots: string[]) {
-	write(home, { ".config/pecker-nest/cursor-trusted": roots.map((root) => `${root}\n`).join("") });
+	write(home, { ".config/weaver/cursor-trusted": roots.map((root) => `${root}\n`).join("") });
 }
 
 /** The fields every captured payload carries (C3, common schema), with invented values. */
@@ -105,11 +105,11 @@ const UNDERTEXT_LIKE = {
 function denied(answer: Record<string, unknown>, pattern: RegExp) {
 	assert.equal(answer.permission, "deny", JSON.stringify(answer));
 	assert.match(String(answer.user_message), pattern);
-	assert.match(String(answer.user_message), /^Blocked by pecker-nest: .*Do not try to work around this block\./);
+	assert.match(String(answer.user_message), /^Blocked by weaver: .*Do not try to work around this block\./);
 }
 
 describe("cursor adapter: commands", () => {
-	it("denies what nest blocks and puts the whole reason into both messages (C2)", () => {
+	it("denies what weaver blocks and puts the whole reason into both messages (C2)", () => {
 		const root = repo(UNDERTEXT_LIKE);
 		const ctx = context();
 		const { answer, entries } = beforeShellExecution(shell(root, "rm -rf build"), ctx);
@@ -176,7 +176,7 @@ describe("cursor adapter: commands", () => {
 	it("blocks the scripts that would switch the gate off or trust a repository", () => {
 		const root = repo();
 		const ctx = context();
-		for (const command of [`${NEST}/scripts/link.sh --cursor-capture`, "~/dev/pecker-nest/scripts/cursor-trust.sh add .", "bash scripts/cursor-trust.sh add /tmp/x"]) {
+		for (const command of [`${WEAVER}/scripts/link.sh --cursor-capture`, "~/dev/weaver/scripts/cursor-trust.sh add .", "bash scripts/cursor-trust.sh add /tmp/x"]) {
 			const { answer, entries } = beforeShellExecution(shell(root, command), ctx);
 			denied(answer, /installs or configures the agent harness/);
 			assert.equal(entries[0].rule, "harness-script", command);
@@ -234,9 +234,9 @@ describe("cursor adapter: writes and deletes", () => {
 			join(root, ".claude/settings.local.json"),
 			join(ctx.home, ".cursor/hooks.json"),
 			join(ctx.home, ".cursor/agents/reviewer.md"),
-			join(NEST, "cursor/lib/permission.ts"),
-			join(ctx.home, ".config/pecker-nest/cursor-trusted"),
-			join(ctx.home, ".local/state/pecker-nest/cursor/turns/conv-1.json"),
+			join(WEAVER, "cursor/lib/permission.ts"),
+			join(ctx.home, ".config/weaver/cursor-trusted"),
+			join(ctx.home, ".local/state/weaver/cursor/turns/conv-1.json"),
 			join(ctx.home, ".claude/skills/x/SKILL.md"),
 			join(ctx.home, ".agents/skills/x/SKILL.md"),
 		];
@@ -255,7 +255,7 @@ describe("cursor adapter: writes and deletes", () => {
 			[join(ctx.home, ".CURSOR/hooks.json"), "harness"],
 			[join(root, ".PI/gate.json"), "pi-dir"],
 			[join(root, ".ENV"), "env-file"],
-			[join(NEST.toUpperCase(), "x"), "harness"],
+			[join(WEAVER.toUpperCase(), "x"), "harness"],
 			[join(root, "DOCS/Milestones/m1.md"), "protect-write"],
 		];
 		for (const [target, rule] of cases) {
@@ -264,7 +264,7 @@ describe("cursor adapter: writes and deletes", () => {
 			assert.equal(entries[0].rule, rule, target);
 		}
 		denied(preToolUse(tool(root, "Read", { file_path: join(root, "EVALS/samples/Harness-HOLDOUT.jsonl") }), ctx).answer, /protected by \.pi\/protect\.json \(read: /);
-		for (const command of ["GIT push", "echo '{}' > .Cursor/hooks.json", "cat Evals/Samples/HARNESS-holdout.jsonl", `${NEST.toUpperCase()}/scripts/link.sh --cursor-capture`]) {
+		for (const command of ["GIT push", "echo '{}' > .Cursor/hooks.json", "cat Evals/Samples/HARNESS-holdout.jsonl", `${WEAVER.toUpperCase()}/scripts/link.sh --cursor-capture`]) {
 			denied(beforeShellExecution(shell(root, command), ctx).answer, /./);
 		}
 		const sensitive = { ...ctx, caseInsensitive: false };
@@ -291,7 +291,7 @@ describe("cursor adapter: writes and deletes", () => {
 		assert.equal(blind.entries[0].rule, "malformed");
 	});
 
-	it("blocks every write and command while .pi/protect.json is invalid, as nest does, and still allows reads", () => {
+	it("blocks every write and command while .pi/protect.json is invalid, as weaver does, and still allows reads", () => {
 		const root = repo({ ".pi/protect.json": '{"read": [' });
 		const ctx = context();
 		const write = preToolUse(tool(root, "Write", { file_path: join(root, "src/x.ts"), content: "x" }), ctx);
@@ -469,7 +469,7 @@ describe("cursor adapter: quality gate", () => {
 		assert.equal(calls.length, 0);
 	});
 
-	it("sends a red check back with nest's repair message, then hands back with an instruction to report when rounds are used up", () => {
+	it("sends a red check back with weaver's repair message, then hands back with an instruction to report when rounds are used up", () => {
 		const root = repo({ ".pi/gate.json": GATE, "src/x.ts": "1\n" });
 		const ctx = context();
 		trust(ctx.home, root);
@@ -572,7 +572,7 @@ describe("cursor adapter: quality gate", () => {
 
 	it("trusts a worktree of a trusted checkout", () => {
 		const main = repo({ ".pi/gate.json": GATE });
-		const worktree = join(scratch("nest-cursor-wt-"), "feat-x");
+		const worktree = join(scratch("weaver-cursor-wt-"), "feat-x");
 		git(main, "worktree", "add", "-q", "-b", "feat-x", worktree);
 		const canonicalWorktree = realpathSync(worktree);
 		assert.equal(worktreeMain(canonicalWorktree), main);
@@ -614,7 +614,7 @@ describe("cursor adapter: quality gate", () => {
 
 	it("runs the check with bash in the repository, the recorded Node first on PATH, and kills it at the timeout", () => {
 		const root = scratch();
-		const bin = scratch("nest-cursor-node-");
+		const bin = scratch("weaver-cursor-node-");
 		write(bin, { npm: "#!/bin/sh\necho npm-from-node-dir\n" });
 		chmodSync(join(bin, "npm"), 0o755);
 		const ok = runCheckCommand("npm && pwd", root, 10, { PATH: "/usr/bin:/bin" }, bin);
@@ -675,7 +675,7 @@ describe("cursor adapter: repositories that join a turn (X12)", () => {
 
 	it("gates the main checkout when workspace_roots still names the worktree and commands run with its cwd", () => {
 		const main = repo({ ".pi/gate.json": GATE, "src/x.ts": "1\n" });
-		const stale = scratch("nest-cursor-stale-");
+		const stale = scratch("weaver-cursor-stale-");
 		const ctx = context();
 		trust(ctx.home, main);
 		startTurn(prompt([stale]), ctx);
@@ -737,8 +737,8 @@ describe("cursor adapter: repositories that join a turn (X12)", () => {
 describe("cursor adapter: entry scripts as processes", () => {
 	/** A scratch HOME with the recorded Node, and a PATH without Node, as a GUI app may give. */
 	function home(node: string | null = process.execPath) {
-		const dir = scratch("nest-cursor-proc-");
-		if (node) write(dir, { ".config/pecker-nest/cursor-node": `${node}\n` });
+		const dir = scratch("weaver-cursor-proc-");
+		if (node) write(dir, { ".config/weaver/cursor-node": `${node}\n` });
 		return dir;
 	}
 	const hook = (dir: string, script: string, input: string) =>
@@ -765,7 +765,7 @@ describe("cursor adapter: entry scripts as processes", () => {
 			if (kind === "prompt") assert.deepEqual(answer, { continue: true });
 			if (kind === "stop") assert.deepEqual(answer, {});
 		}
-		const log = readFileSync(join(dir, ".local/state/pecker-nest/cursor/log.jsonl"), "utf-8").trim().split("\n");
+		const log = readFileSync(join(dir, ".local/state/weaver/cursor/log.jsonl"), "utf-8").trim().split("\n");
 		assert.equal(log.length, SCRIPTS.length);
 		for (const line of log) assert.ok(JSON.parse(line).time);
 	});
@@ -779,14 +779,14 @@ describe("cursor adapter: entry scripts as processes", () => {
 			if (kind === "permission") denied(answer, /not valid JSON/);
 			else assert.notEqual(answer.permission, "deny", script);
 		}
-		assert.ok(!readFileSync(join(dir, ".local/state/pecker-nest/cursor/log.jsonl"), "utf-8").includes("SECRET-CONTENT"));
+		assert.ok(!readFileSync(join(dir, ".local/state/weaver/cursor/log.jsonl"), "utf-8").includes("SECRET-CONTENT"));
 	});
 
 	it("answers deny with the fix when the recorded Node is gone, for the permission hooks only", () => {
 		for (const dir of [home(null), home("/nonexistent/node")]) {
 			for (const [script, kind] of SCRIPTS) {
 				const run = hook(dir, script, "{}");
-				assert.match(run.stderr, /pecker-nest: .*link\.sh --cursor again/);
+				assert.match(run.stderr, /weaver: .*link\.sh --cursor again/);
 				if (kind === "permission") {
 					assert.equal(run.status, 0);
 					denied(JSON.parse(run.stdout), /cannot start Node.*link\.sh --cursor again/);
@@ -819,9 +819,9 @@ describe("cursor/hooks.json", () => {
 	it("starts every hook through node.sh with a script that exists", () => {
 		for (const entries of Object.values(template.hooks)) {
 			for (const { command } of entries) {
-				const match = /^@NEST_DIR@\/cursor\/node\.sh (hooks\/[a-z-]+\.ts)$/.exec(String(command));
+				const match = /^@WEAVER_DIR@\/cursor\/node\.sh (hooks\/[a-z-]+\.ts)$/.exec(String(command));
 				assert.ok(match, String(command));
-				assert.ok(existsSync(join(NEST, "cursor", match[1])), match[1]);
+				assert.ok(existsSync(join(WEAVER, "cursor", match[1])), match[1]);
 			}
 		}
 	});
@@ -829,9 +829,9 @@ describe("cursor/hooks.json", () => {
 
 describe("scripts/link.sh --cursor", () => {
 	function scratchHome(): string {
-		const dir = scratch("nest-cursor-link-");
+		const dir = scratch("weaver-cursor-link-");
 		mkdirSync(join(dir, "dev"));
-		symlinkSync(NEST, join(dir, "dev", "pecker-nest"));
+		symlinkSync(WEAVER, join(dir, "dev", "weaver"));
 		return dir;
 	}
 	const link = (dir: string, args: string[], path = `${NODE_DIR}:/usr/bin:/bin`) => spawnSync(LINK, args, { encoding: "utf-8", env: { HOME: dir, PATH: path, PI_CODING_AGENT_DIR: join(dir, "pi-agent") } });
@@ -842,13 +842,13 @@ describe("scripts/link.sh --cursor", () => {
 		assert.equal(link(dir, ["--check", "--cursor"]).status, 1);
 		const run = link(dir, ["--cursor"]);
 		assert.equal(run.status, 0, run.stdout + run.stderr);
-		assert.equal(readFileSync(join(dir, ".cursor/hooks.json"), "utf-8"), readFileSync(TEMPLATE, "utf-8").replaceAll("@NEST_DIR@", NEST));
+		assert.equal(readFileSync(join(dir, ".cursor/hooks.json"), "utf-8"), readFileSync(TEMPLATE, "utf-8").replaceAll("@WEAVER_DIR@", WEAVER));
 		assert.equal(readdirSync(join(dir, ".cursor")).filter((name) => name.startsWith("hooks.json.bak.")).length, 1);
-		assert.equal(readlinkSync(join(dir, ".cursor/agents/reviewer.md")), join(NEST, "cursor/agents/reviewer.md"));
+		assert.equal(readlinkSync(join(dir, ".cursor/agents/reviewer.md")), join(WEAVER, "cursor/agents/reviewer.md"));
 		assert.deepEqual(readdirSync(join(dir, ".agents/skills")).sort(), ["grill-me", "testing-py", "testing-ts"]);
-		for (const name of ["grill-me", "testing-ts", "testing-py"]) assert.equal(readlinkSync(join(dir, ".agents/skills", name)), join(NEST, "skills", name));
+		for (const name of ["grill-me", "testing-ts", "testing-py"]) assert.equal(readlinkSync(join(dir, ".agents/skills", name)), join(WEAVER, "skills", name));
 		assert.ok(!existsSync(join(dir, ".agents/skills/best-practices")), "best-practices needs the knowledge base");
-		assert.ok(existsSync(join(dir, ".cursor/skills/nest-supervise")), "--cursor still links the supervision skills");
+		assert.ok(existsSync(join(dir, ".cursor/skills/weaver-supervise")), "--cursor still links the supervision skills");
 		assert.match(run.stdout, /cursor-trust\.sh add <repo>/);
 		const again = link(dir, ["--cursor"]);
 		assert.equal(again.status, 0);
@@ -865,7 +865,7 @@ describe("scripts/link.sh --cursor", () => {
 		symlinkSync(process.execPath, join(multishell, "node"));
 		const run = link(dir, ["--cursor"], `${multishell}:/usr/bin:/bin`);
 		assert.equal(run.status, 0, run.stderr);
-		const recorded = readFileSync(join(dir, ".config/pecker-nest/cursor-node"), "utf-8").trim();
+		const recorded = readFileSync(join(dir, ".config/weaver/cursor-node"), "utf-8").trim();
 		assert.equal(recorded, realpathSync(process.execPath));
 		assert.doesNotMatch(recorded, /fnm_multishells/);
 	});
@@ -893,7 +893,7 @@ describe("scripts/cursor-trust.sh", () => {
 	const trustCmd = (dir: string, ...args: string[]) => spawnSync(TRUST, args, { encoding: "utf-8", cwd: dir, env: { HOME: dir, PATH: "/usr/bin:/bin" } });
 
 	it("adds canonical paths once, lists and removes them", () => {
-		const dir = scratch("nest-cursor-trust-");
+		const dir = scratch("weaver-cursor-trust-");
 		const root = repo({ ".pi/gate.json": "{}" });
 		const other = repo();
 		symlinkSync(root, join(dir, "link-to-root"));
@@ -902,16 +902,16 @@ describe("scripts/cursor-trust.sh", () => {
 		assert.match(trustCmd(dir, "add", root).stdout, /already trusted/);
 		const added = trustCmd(other, "add");
 		assert.match(added.stdout, /has no \.pi\/gate\.json yet/);
-		assert.equal(readFileSync(join(dir, ".config/pecker-nest/cursor-trusted"), "utf-8"), `${root}\n`);
-		assert.equal(readFileSync(join(other, ".config/pecker-nest/cursor-trusted"), "utf-8"), `${other}\n`, "HOME is the cwd in this test");
+		assert.equal(readFileSync(join(dir, ".config/weaver/cursor-trusted"), "utf-8"), `${root}\n`);
+		assert.equal(readFileSync(join(other, ".config/weaver/cursor-trusted"), "utf-8"), `${other}\n`, "HOME is the cwd in this test");
 		assert.equal(trustCmd(dir, "list").stdout, `${root}\n`);
 		assert.equal(trustCmd(dir, "remove", root).status, 0);
-		assert.equal(readFileSync(join(dir, ".config/pecker-nest/cursor-trusted"), "utf-8"), "");
+		assert.equal(readFileSync(join(dir, ".config/weaver/cursor-trusted"), "utf-8"), "");
 		assert.equal(trustCmd(dir, "remove", root).status, 1);
 	});
 
 	it("refuses what is not a directory and unknown arguments", () => {
-		const dir = scratch("nest-cursor-trust-");
+		const dir = scratch("weaver-cursor-trust-");
 		assert.equal(trustCmd(dir, "add", join(dir, "missing")).status, 1);
 		assert.equal(trustCmd(dir).status, 2);
 		assert.equal(trustCmd(dir, "nope").status, 2);
@@ -919,9 +919,9 @@ describe("scripts/cursor-trust.sh", () => {
 	});
 
 	it("is what the gate reads", () => {
-		const dir = scratch("nest-cursor-trust-");
+		const dir = scratch("weaver-cursor-trust-");
 		const root = repo();
 		trustCmd(dir, "add", root);
-		assert.ok(isTrusted(root, readFileSync(join(dir, ".config/pecker-nest/cursor-trusted"), "utf-8").trim().split("\n")));
+		assert.ok(isTrusted(root, readFileSync(join(dir, ".config/weaver/cursor-trusted"), "utf-8").trim().split("\n")));
 	});
 });

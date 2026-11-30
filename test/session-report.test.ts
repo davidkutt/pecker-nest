@@ -52,7 +52,7 @@ function served(model: string, responseId: string, provider: string | undefined,
 		type: "message",
 		message: { role: "toolResult", toolName: call.name, toolCallId: call.id, isError: Boolean(tools[index].failed), content: [{ type: "text", text: tools[index].failed ? "failed" : "ok" }] },
 	}));
-	const record: Entry[] = provider ? [{ type: "custom", customType: "nest-provider", data: { responseId, provider, model } }] : [];
+	const record: Entry[] = provider ? [{ type: "custom", customType: "weaver-provider", data: { responseId, provider, model } }] : [];
 	return [turn, ...results, ...record];
 }
 const state = (tier: string, why: string, strong?: string): Entry => ({
@@ -65,7 +65,7 @@ const GLM = "z-ai/glm-5.3";
 
 const session: Entry[] = [
 	{ type: "session", cwd: "/work/undertext", timestamp: "2026-11-08T09:00:00.000Z" },
-	{ type: "custom", customType: "nest-checkpoint", data: { ref: "r", commit: "c" } },
+	{ type: "custom", customType: "weaver-checkpoint", data: { ref: "r", commit: "c" } },
 	user("add rule D1"),
 	state("flash", "default"),
 	assistant(FLASH, [{ name: "edit", args: { path: "a.ts" } }]),
@@ -256,7 +256,7 @@ describe("addEntries reports what became of each switch", () => {
 });
 
 describe("addEntries counts request-time fallbacks", () => {
-	const fallback = (ruledOut: string, kind: string, tookOver: string): Entry => ({ type: "custom", customType: "nest-router-fallback", data: { ruledOut, kind, tookOver, error: "404: No endpoints found" } });
+	const fallback = (ruledOut: string, kind: string, tookOver: string): Entry => ({ type: "custom", customType: "weaver-router-fallback", data: { ruledOut, kind, tookOver, error: "404: No endpoints found" } });
 	const stats = addEntries(emptyStats(), [
 		user("/plan"),
 		state("strong", "plan", "kimi"),
@@ -313,7 +313,7 @@ describe("addEntries attributes requests to the upstream provider", () => {
 		const turn = assistant(FLASH, [{ name: "write", args: { path: ".env" } }], { responseId: "gen-9" });
 		const id = (turn.message?.content as { id: string }[])[0].id;
 		const blocked: Entry = { type: "message", message: { role: "toolResult", toolName: "write", toolCallId: id, isError: true, content: [{ type: "text", text: "Blocked by safety-gate: .env is an environment file." }] } };
-		const only = addEntries(emptyStats(), [turn, blocked, { type: "custom", customType: "nest-provider", data: { responseId: "gen-9", provider: "DeepInfra" } }]);
+		const only = addEntries(emptyStats(), [turn, blocked, { type: "custom", customType: "weaver-provider", data: { responseId: "gen-9", provider: "DeepInfra" } }]);
 		assert.deepEqual(only.providers[FLASH], { DeepInfra: { requests: 1, errors: 0, failedTools: 0, failedEdits: 0 } });
 	});
 	it("prints a table per model and provider, with – for what is not recorded", () => {
@@ -386,11 +386,11 @@ describe("provider log", () => {
 
 describe("session files", () => {
 	it("encode the working directory like Pi", () => {
-		assert.equal(encodeCwd("/tmp/nest-e2e-x/router-gate"), "--tmp-nest-e2e-x-router-gate--");
+		assert.equal(encodeCwd("/tmp/weaver-e2e-x/router-gate"), "--tmp-weaver-e2e-x-router-gate--");
 		assert.equal(encodeCwd("C:\\work\\repo"), "--C--work-repo--");
 	});
 	it("find the latest session and its subagent runs", () => {
-		const agentDir = mkdtempSync(join(tmpdir(), "nest-report-"));
+		const agentDir = mkdtempSync(join(tmpdir(), "weaver-report-"));
 		dirs.push(agentDir);
 		const dir = join(agentDir, "sessions", encodeCwd("/work/undertext"));
 		mkdirSync(join(dir, "subagent-artifacts"), { recursive: true });

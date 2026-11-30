@@ -8,7 +8,7 @@
  *   npm run e2e                 # uses `pi` from PATH
  *   PI_BIN=/path/to/pi npm run e2e
  *   E2E_VERBOSE=1 npm run e2e router   # one scenario, with Pi's stderr
- *   E2E_USE_LINK=1 npm run e2e         # use scripts/link.sh, needs this repo at ~/dev/pecker-nest
+ *   E2E_USE_LINK=1 npm run e2e         # use scripts/link.sh, needs this repo at ~/dev/weaver
  *   E2E_KEEP=1 npm run e2e             # keep the temporary repos and sessions
  *
  * Needs network once per run to install pi-subagents into a temporary agent directory.
@@ -22,7 +22,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MockOpenRouter, type MockRequest, mockProvider, type Reply } from "./mock-openrouter.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 // A relative path (`PI_BIN=node_modules/.bin/pi`, AGENTS.md) would be looked up in each scenario's repository.
 const PI = process.env.PI_BIN?.includes("/") ? resolve(process.env.PI_BIN) : (process.env.PI_BIN ?? "pi");
 const GLM = "z-ai/glm-5.3";
@@ -30,7 +30,7 @@ const KIMI = "moonshotai/kimi-k3.1-pro";
 const FLASH = "deepseek/deepseek-v4.1-flash-1017";
 const ROUTING = { zdr: true, data_collection: "deny", require_parameters: true };
 const PI_ENV = { OPENROUTER_API_KEY: "sk-or-mock", PI_SKIP_VERSION_CHECK: "1", PI_OFFLINE: "1" };
-const root = mkdtempSync(join(tmpdir(), "nest-e2e-"));
+const root = mkdtempSync(join(tmpdir(), "weaver-e2e-"));
 
 // ---------------------------------------------------------------- scripted model
 
@@ -200,25 +200,25 @@ function makeAgentDir(port: number): string {
 	const dir = join(root, "agent");
 	mkdirSync(join(dir, "prompts"), { recursive: true });
 	if (process.env.E2E_USE_LINK) {
-		// Exactly the host setup: scripts/link.sh and the ~/dev/pecker-nest paths in settings.json.
-		const link = spawnSync(join(NEST, "scripts/link.sh"), { encoding: "utf-8", env: { ...process.env, PI_CODING_AGENT_DIR: dir } });
+		// Exactly the host setup: scripts/link.sh and the ~/dev/weaver paths in settings.json.
+		const link = spawnSync(join(WEAVER, "scripts/link.sh"), { encoding: "utf-8", env: { ...process.env, PI_CODING_AGENT_DIR: dir } });
 		if (link.status !== 0) throw new Error(`scripts/link.sh failed: ${link.stderr}`);
 		rmSync(join(dir, "models.json"));
 	}
 	writeFileSync(join(dir, "models.json"), JSON.stringify(mockModelsJson(port)));
 	if (process.env.E2E_USE_LINK) return dir;
-	// The same files scripts/link.sh links, with ~/dev/pecker-nest pointed at this checkout.
-	const settings = readFileSync(join(NEST, "agent/settings.json"), "utf-8").replaceAll("~/dev/pecker-nest", NEST);
+	// The same files scripts/link.sh links, with ~/dev/weaver pointed at this checkout.
+	const settings = readFileSync(join(WEAVER, "agent/settings.json"), "utf-8").replaceAll("~/dev/weaver", WEAVER);
 	writeFileSync(join(dir, "settings.json"), settings);
-	symlinkSync(join(NEST, "agent/APPEND_SYSTEM.md"), join(dir, "APPEND_SYSTEM.md"));
-	writeFileSync(join(dir, "mcp.json"), readFileSync(join(NEST, "agent/mcp.json")));
-	for (const file of readdirSync(join(NEST, "agent/prompts"))) symlinkSync(join(NEST, "agent/prompts", file), join(dir, "prompts", file));
+	symlinkSync(join(WEAVER, "agent/APPEND_SYSTEM.md"), join(dir, "APPEND_SYSTEM.md"));
+	writeFileSync(join(dir, "mcp.json"), readFileSync(join(WEAVER, "agent/mcp.json")));
+	for (const file of readdirSync(join(WEAVER, "agent/prompts"))) symlinkSync(join(WEAVER, "agent/prompts", file), join(dir, "prompts", file));
 	return dir;
 }
 
 /** The repository's models.json with OpenRouter pointed at the mock. */
 function mockModelsJson(port: number, host = "127.0.0.1") {
-	const models = JSON.parse(readFileSync(join(NEST, "agent/models.json"), "utf-8"));
+	const models = JSON.parse(readFileSync(join(WEAVER, "agent/models.json"), "utf-8"));
 	models.providers.openrouter.baseUrl = `http://${host}:${port}/api/v1`;
 	return models;
 }
@@ -228,7 +228,7 @@ function mockModelsJson(port: number, host = "127.0.0.1") {
  * models-store.json that holds only these models, as a key without ZDR access to the others would.
  */
 function catalogModels(ids: readonly string[]): unknown[] {
-	const catalog = JSON.parse(readFileSync(join(NEST, "node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json"), "utf-8")) as Record<
+	const catalog = JSON.parse(readFileSync(join(WEAVER, "node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json"), "utf-8")) as Record<
 		string,
 		Record<string, unknown>
 	>;
@@ -309,7 +309,7 @@ function runPiRpc(cwd: string, message: string, done: () => boolean): Promise<vo
 
 /** The session report of a repository's sessions, as JSON. */
 function sessionReport(repo: string, ...args: string[]) {
-	const report = spawnSync(process.execPath, [join(NEST, "scripts/session-report.ts"), "--cwd", repo, "--json", ...args], {
+	const report = spawnSync(process.execPath, [join(WEAVER, "scripts/session-report.ts"), "--cwd", repo, "--json", ...args], {
 		encoding: "utf-8",
 		env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
 	});
@@ -365,7 +365,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.match(requests[0].system, /# Working principles/, "APPEND_SYSTEM.md is part of the system prompt");
 			// The knowledge-base rule and the server entry come and go together (RUNBOOK M3): no instruction
 			// about tools that do not exist, and no server the model is not told how to treat.
-			const kbServers = Object.keys(JSON.parse(readFileSync(join(NEST, "agent/mcp.json"), "utf-8")).mcpServers ?? {});
+			const kbServers = Object.keys(JSON.parse(readFileSync(join(WEAVER, "agent/mcp.json"), "utf-8")).mcpServers ?? {});
 			if (kbServers.length === 0) assert.doesNotMatch(requests[0].system, /mcp__kb__/, "the system prompt names knowledge-base tools although no MCP server is registered");
 			else assert.match(requests[0].system, /## Knowledge base first/, "an MCP server is registered, but APPEND_SYSTEM.md has no knowledge-base rule");
 			assert.equal(requests[1].sessionId, requests[0].sessionId, "one session id per session");
@@ -720,7 +720,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			const reviewerTools = reviewer[0].toolNames;
 			for (const writer of ["edit", "write", "bash"]) assert.ok(!reviewerTools.includes(writer), `reviewer has ${writer}`);
 			// The role itself is unchanged: without the override the reviewer runs on GLM (assertChain).
-			assert.match(readFileSync(join(NEST, "agent/agents/reviewer.md"), "utf-8"), new RegExp(`^model: openrouter/${GLM}$`, "m"), "the reviewer role stays on GLM");
+			assert.match(readFileSync(join(WEAVER, "agent/agents/reviewer.md"), "utf-8"), new RegExp(`^model: openrouter/${GLM}$`, "m"), "the reviewer role stays on GLM");
 		},
 	],
 	[
@@ -832,7 +832,7 @@ const scenarios: [string, () => Promise<void>][] = [
 
 const port = await mock.start();
 agentDir = makeAgentDir(port);
-const subagentsPackage = JSON.parse(readFileSync(join(NEST, "agent/settings.json"), "utf-8")).packages.find((p: string) => p.startsWith("npm:pi-subagents@"));
+const subagentsPackage = JSON.parse(readFileSync(join(WEAVER, "agent/settings.json"), "utf-8")).packages.find((p: string) => p.startsWith("npm:pi-subagents@"));
 const install = spawnSync(PI, ["install", subagentsPackage], {
 	encoding: "utf-8",
 	env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_SKIP_VERSION_CHECK: "1" },

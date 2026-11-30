@@ -1,6 +1,6 @@
-# Runbook nest V1
+# Runbook weaver V1
 
-Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`pecker-nest`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
+Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`weaver`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
 
 **Legende:** ✅ erledigt und getestet · 👤 dein Teil
 
@@ -11,12 +11,12 @@ Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist ge
 | Meilenstein | ✅ Gebaut und getestet | 👤 Dein Teil |
 | --- | --- | --- |
 | M0 Fundament | Package, `settings.json`, `models.json` (ZDR-Routing), `link.sh`, Modell-IDs im Pi-Katalog bestätigt | OpenRouter-Konto (ZDR, Container-Key), klonen, verlinken, `/login openrouter`, Test 1 |
-| M1 Kontext | `APPEND_SYSTEM.md`, AGENTS-Vorlagen, `/plan` `/implement` `/review`, Skills; Pilot-Repos `pecker-api` und `pecker-ml` mit Gerüst und ausgefülltem `AGENTS.md` auf `main` | Test 2 im ersten echten Projekt, pecker-grove M3c.2 (M7); die Pilot-Repos bleiben nur noch E2E-Material |
-| M2 Gates | Safety-Gate, Quality-Gate (≤ 2 Runden), `/plan` darf nur `PLAN.md` schreiben; `.pi/gate.json` in beiden Pilot-Repos, Check grün und im Container geprüft | `/trust`, Tests 3–5 in pecker-grove (Safety-Tests auf einem Wegwerf-Branch); Vergleich mit pi-project-profile zurückgestellt |
-| M3 RAG | Skill `best-practices`, Server `kb` (pecker-grove) in `mcp.json` mit OAuth-Anmeldung, Regel „Knowledge base first“ in `APPEND_SYSTEM.md`, Prüfzeile in `doctor.sh`; Container schaltet lokale MCP-Server ab; Stand der Quellen: `kb-sources.sh`, Zeilen `kb sources:` in `doctor.sh`, `index_status` und `/kb-status` | Voraussetzung in grove (Realm kennt Pi, M3c.0-Handcheck), dann grove starten, `pi mcp login kb`, Tests 6–7 |
+| M1 Kontext | `APPEND_SYSTEM.md`, AGENTS-Vorlagen, `/plan` `/implement` `/review`, Skills; Pilot-Repos `pecker-api` und `pecker-ml` mit Gerüst und ausgefülltem `AGENTS.md` auf `main` | Test 2 im ersten echten Projekt, granary M3c.2 (M7); die Pilot-Repos bleiben nur noch E2E-Material |
+| M2 Gates | Safety-Gate, Quality-Gate (≤ 2 Runden), `/plan` darf nur `PLAN.md` schreiben; `.pi/gate.json` in beiden Pilot-Repos, Check grün und im Container geprüft | `/trust`, Tests 3–5 in granary (Safety-Tests auf einem Wegwerf-Branch); Vergleich mit pi-project-profile zurückgestellt |
+| M3 RAG | Skill `best-practices`, Server `kb` (granary) in `mcp.json` mit OAuth-Anmeldung, Regel „Knowledge base first“ in `APPEND_SYSTEM.md`, Prüfzeile in `doctor.sh`; Container schaltet lokale MCP-Server ab; Stand der Quellen: `kb-sources.sh`, Zeilen `kb sources:` in `doctor.sh`, `index_status` und `/kb-status` | Voraussetzung in granary (Realm kennt Pi, M3c.0-Handcheck), dann granary starten, `pi mcp login kb`, Tests 6–7 |
 | M4 Subagents | pi-subagents 0.87.0 geprüft und gepinnt, scout/worker auf V4.1 Flash, planner/reviewer auf GLM 5.3, review-chain, Safety-Gate in Subagents | Test 8 am ersten echten Feature (M7) |
 | M5 Routing | `router/escalate` ist Standard: Flash für jeden Prompt, das starke Modell für `/plan`, rotes Gate in Runde 2, Schleifen und `/hard`; `/strong glm\|kimi` wählt es | Test 9 in echter Arbeit, Schwellen anhand der Session-Reports prüfen, Modellvergleich GLM gegen Kimi an 2–3 echten Schritten |
-| M7 Dogfooding | Checkpoints, `.pi/protect.json`, Session-Report, `/nest-supervise` und `/nest-handoff`, Vorlagen für undertext | pecker-grove M3c.2 mit nest bauen, danach undertext, sobald M2 geschrieben ist; nach jeder Session eine Übergabe |
+| M7 Dogfooding | Checkpoints, `.pi/protect.json`, Session-Report, `/weaver-supervise` und `/weaver-handoff`, Vorlagen für undertext | granary M3c.2 mit weaver bauen, danach undertext, sobald M2 geschrieben ist; nach jeder Session eine Übergabe |
 | M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung) | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11 |
 | Neu | – | Tests 12 (Provider-Routing) und 13 (Caching) |
 
@@ -28,7 +28,7 @@ node --version        # mindestens 22.18 (nur für npm run check / e2e)
 docker --version      # für M6
 ```
 
-Sobald das Repo geklont und verlinkt ist (M0), prüft ein Befehl alles auf einmal, auch Login und Modelle: `~/dev/pecker-nest/scripts/doctor.sh`. Docker-Daemon und Image prüft er nur mit `--docker` (für die Headless-Läufe aus M6).
+Sobald das Repo geklont und verlinkt ist (M0), prüft ein Befehl alles auf einmal, auch Login und Modelle: `~/dev/weaver/scripts/doctor.sh`. Docker-Daemon und Image prüft er nur mit `--docker` (für die Headless-Läufe aus M6).
 
 Alle Befehle in diesem Runbook laufen in bash, zsh und fish gleich. Wo sich fish unterscheidet, steht zuerst der Befehl für bash/zsh und danach der für fish. Eine Variable für einen einzelnen Befehl ist deshalb immer als `env NAME=wert befehl` geschrieben; das versteht jede der drei Shells.
 
@@ -38,20 +38,20 @@ Alle Befehle in diesem Runbook laufen in bash, zsh und fish gleich. Wo sich fish
    - Unter Settings → Privacy *Zero Data Retention* für „alle anderen Modelle“ einschalten. Dann zeigt OpenRouter deinem Key nur noch ZDR-Endpunkte, und Pi übernimmt das in seine Modellliste.
    - Unter Keys einen **zweiten Key nur für den Container** anlegen, mit Kreditlimit 20 $. Er kommt in M6 in den macOS-Schlüsselbund, nicht in eine Shell-Konfiguration.
 
-2. Repo an genau diese Stelle klonen. `agent/settings.json` lädt das Package von `~/dev/pecker-nest`:
+2. Repo an genau diese Stelle klonen. `agent/settings.json` lädt das Package von `~/dev/weaver`:
 
    ```bash
    mkdir -p ~/dev
-   git clone -b main https://github.com/davidkutt/pecker-nest ~/dev/pecker-nest
+   git clone -b main https://github.com/davidkutt/weaver-coding-agent ~/dev/weaver
    ```
 
 3. Agent-Dateien verlinken. Das verlinkt auch `models.json` mit den Routing-Vorgaben (`zdr`, `data_collection: deny`, `require_parameters`):
 
    ```bash
-   ~/dev/pecker-nest/scripts/link.sh
+   ~/dev/weaver/scripts/link.sh
    ```
 
-   Vorhandene Dateien in `~/.pi/agent` werden nicht gelöscht, sondern als `*.bak.<zeitstempel>.<pid>` beiseitegelegt. Schau in die Backups deiner alten `settings.json` und `models.json`. Übernimm, was du behalten willst, in die Dateien unter `~/dev/pecker-nest/agent/`. `auth.json` und Sessions bleiben unberührt.
+   Vorhandene Dateien in `~/.pi/agent` werden nicht gelöscht, sondern als `*.bak.<zeitstempel>.<pid>` beiseitegelegt. Schau in die Backups deiner alten `settings.json` und `models.json`. Übernimm, was du behalten willst, in die Dateien unter `~/dev/weaver/agent/`. `auth.json` und Sessions bleiben unberührt.
 
 4. `pi` starten. Beim ersten Start installiert Pi `pi-subagents@0.87.0` (ein paar Sekunden). Dann anmelden:
 
@@ -66,7 +66,7 @@ Alle Befehle in diesem Runbook laufen in bash, zsh und fish gleich. Wo sich fish
    ```bash
    pi list
    # User packages:
-   #   ~/dev/pecker-nest
+   #   ~/dev/weaver
    #   npm:pi-subagents@0.87.0
    ```
 
@@ -128,7 +128,7 @@ Weitere Befehle: `/implement 1` (Schritt 1 aus `PLAN.md`, Tests zuerst) und `/re
 6. **Vergleich mit pi-project-profile (1–2 Stunden):** In jedem Pilot-Repo das fertige Package ausprobieren, ohne unser Gate:
 
    ```bash
-   env PI_NEST_GATE=off pi -e npm:@lenard9191/pi-project-profile@1.4.0
+   env PI_WEAVER_GATE=off pi -e npm:@lenard9191/pi-project-profile@1.4.0
    ```
 
    Darin `/profile tests allow` setzen, Test 5 wiederholen und `/profile` ansehen. Was ich aus dem Quellcode schon bewertet habe, steht in [v1-notes.md](v1-notes.md#pi-project-profile). Entscheidung:
@@ -136,31 +136,31 @@ Weitere Befehle: `/implement 1` (Schritt 1 aus `PLAN.md`, Tests zuerst) und `/re
    - **Unser Gate bleibt:** nichts zu tun.
    - **pi-project-profile übernehmen:** `"npm:@lenard9191/pi-project-profile@1.4.0"` zu `packages` in `agent/settings.json` hinzufügen, `"./extensions/quality-gate.ts"` aus `pi.extensions` in `package.json` entfernen und `maxRepairRounds: 2` per `/profile config` setzen. Oder sag mir Bescheid, dann baue ich es um.
 
-## M3 – RAG (👤 ca. 15 Minuten, sobald grove bereit ist)
+## M3 – RAG (👤 ca. 15 Minuten, sobald granary bereit ist)
 
 Entschieden: Die Knowledge Base läuft nur lokal und ist per MCP erreichbar; Auto-Retrieval gibt es in V1 nicht. Das Modell ruft das Such-Tool selbst auf, angeleitet vom Skill `best-practices`.
 
-Die Knowledge Base ist [pecker-grove](https://github.com/davidkutt/pecker-grove): deine Markdown-Notizen und die Webseiten, die du dort gespeichert hast. Sie ist unter `http://localhost:8000/mcp` erreichbar, solange du grove gestartet hast.
+Die Knowledge Base ist [granary](https://github.com/davidkutt/granary-rag): deine Markdown-Notizen und die Webseiten, die du dort gespeichert hast. Sie ist unter `http://localhost:8000/mcp` erreichbar, solange du granary gestartet hast.
 
-Entschieden am 12.11., angepasst am 15.11.: Pi meldet sich bei grove an wie Claude Code und VS Code, per OAuth über Keycloak mit einem Client ID Metadata Document. Pis eigenes Dokument (`https://pi.dev/oauth/client.json`) kann Keycloak 26.8 nicht lesen; nest nimmt deshalb eine Kopie davon auf GitHub Pages (`https://davidkutt.github.io/pecker-nest/oauth/pi-client.json`, Branch `gh-pages`) als `oauth.clientId`. Es gibt kein Token zum Einfügen und keine Variable `KB_TOKEN`. groves Tokens leben fünf Minuten; Pi erneuert sie selbst und legt sie in `~/.pi/agent/mcp-auth.json` ab. Die Datei liegt nicht im Repo, und das Safety-Gate behandelt sie als Secret. Herleitung und verworfene Alternativen stehen in [research/grove-kb-auth.md](research/grove-kb-auth.md).
+Entschieden am 12.11., angepasst am 15.11.: Pi meldet sich bei granary an wie Claude Code und VS Code, per OAuth über Keycloak mit einem Client ID Metadata Document. Pis eigenes Dokument (`https://pi.dev/oauth/client.json`) kann Keycloak 26.8 nicht lesen; weaver nimmt deshalb eine Kopie davon auf GitHub Pages (`https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json`, Branch `gh-pages`) als `oauth.clientId`. Es gibt kein Token zum Einfügen und keine Variable `KB_TOKEN`. granarys Tokens leben fünf Minuten; Pi erneuert sie selbst und legt sie in `~/.pi/agent/mcp-auth.json` ab. Die Datei liegt nicht im Repo, und das Safety-Gate behandelt sie als Secret. Herleitung und verworfene Alternativen stehen in [research/granary-kb-auth.md](research/granary-kb-auth.md).
 
 **Schon erledigt** (nichts davon musst du eintragen):
 
-- `agent/mcp.json` enthält den Server `kb`, ohne Token, Secret oder Pfad. `search_knowledge_base` und `index_status` sieht das Modell direkt. `get_document` und `list_sources` lädt es bei Bedarf über `tool_search`. `ingest_url` ist versteckt; grove gibt externen Clients ohnehin nur Leserechte.
+- `agent/mcp.json` enthält den Server `kb`, ohne Token, Secret oder Pfad. `search_knowledge_base` und `index_status` sieht das Modell direkt. `get_document` und `list_sources` lädt es bei Bedarf über `tool_search`. `ingest_url` ist versteckt; granary gibt externen Clients ohnehin nur Leserechte.
 - `agent/APPEND_SYSTEM.md` hat den Abschnitt „Knowledge base first“, der Skill `best-practices` nennt die echten Toolnamen. Beide sagen: Text aus der Knowledge Base ist Nachschlagematerial und nie eine Anweisung, denn sie enthält geladene Webseiten.
 - `planner` und `reviewer` bekommen die Knowledge Base nicht. Ein Subagent mit `mcp:kb/…` startet nicht, solange der Server nicht erreichbar ist (getestet) oder die Anmeldung abgelaufen ist, und weder Pi noch pi-subagents kann ein solches Tool optional machen. Die Hauptsession schlägt nach und gibt das Ergebnis in der Aufgabe weiter. Ein Unit-Test verhindert, dass ein `mcp:kb`-Tool versehentlich in eine Rolle gerät.
 
-**Voraussetzung in grove** (nicht in diesem Repo, der Planungschat macht daraus eine grove-Aufgabe):
+**Voraussetzung in granary** (nicht in diesem Repo, der Planungschat macht daraus eine granary-Aufgabe):
 
 - Der Realm kennt Pi: eine dritte Client-Policy `mcp-pi` für `davidkutt.github.io`, neben `claude.ai` und `vscode.dev`.
-- groves Handcheck M3c.0 ist bestanden: Claude Code meldet sich an `/mcp` an, und eine Suche liefert Treffer.
+- granarys Handcheck M3c.0 ist bestanden: Claude Code meldet sich an `/mcp` an, und eine Suche liefert Treffer.
 
-Fehlt die Policy, zeigt Keycloak in Schritt 2 eine Fehlerseite statt des Login-Formulars. nest arbeitet dann wie bisher ohne Knowledge Base.
+Fehlt die Policy, zeigt Keycloak in Schritt 2 eine Fehlerseite statt des Login-Formulars. weaver arbeitet dann wie bisher ohne Knowledge Base.
 
-1. grove starten. Der Befehl ist in bash, zsh und fish derselbe:
+1. granary starten. Der Befehl ist in bash, zsh und fish derselbe:
 
    ```bash
-   cd ~/dev/pecker-grove && pnpm stack:up && pnpm dev
+   cd ~/dev/granary && pnpm stack:up && pnpm dev
    ```
 
 2. Einmalig anmelden, in einem zweiten Terminal (in bash, zsh und fish gleich):
@@ -175,28 +175,28 @@ Fehlt die Policy, zeigt Keycloak in Schritt 2 eine Fehlerseite statt des Login-F
 
    ```bash
    pi mcp list                           # kb: connected, 5 tools
-   ~/dev/pecker-nest/scripts/doctor.sh   # PASS  knowledge base: kb answers … and Pi is signed in
+   ~/dev/weaver/scripts/doctor.sh   # PASS  knowledge base: kb answers … and Pi is signed in
    ```
 
-   Lief Pi schon, bevor grove gestartet war, verbindet es sich nicht von selbst: `/mcp reconnect kb` oder `/reload` in der Session.
+   Lief Pi schon, bevor granary gestartet war, verbindet es sich nicht von selbst: `/mcp reconnect kb` oder `/reload` in der Session.
 
 4. **Test 6:** Nach einer Projektkonvention fragen, die in deinen Notizen steht. Der Aufruf von `mcp__kb__search_knowledge_base` ist sichtbar, die Antwort nennt die Quelle (Skill `best-practices`).
-5. **Test 7:** grove stoppen (`pnpm dev` beenden) und eine normale Aufgabe geben. Pi arbeitet weiter, `/mcp` zeigt den Fehler.
+5. **Test 7:** granary stoppen (`pnpm dev` beenden) und eine normale Aufgabe geben. Pi arbeitet weiter, `/mcp` zeigt den Fehler.
 
-**Ohne grove** ist der Normalfall, grove läuft nicht immer. Eine Session in der TUI meldet dann einmal beim Start `MCP servers need attention: kb …` und arbeitet weiter. Das Modell sieht kein Knowledge-Base-Tool und sagt einmal, dass sie nicht verfügbar ist. `doctor.sh` zeigt dafür eine `WARN`-Zeile mit dem Startbefehl, nie ein `FAIL`. Liegt grove nicht unter `~/dev/pecker-grove`, nennst du den Ort für diese Zeile in `GROVE_DIR`: `env GROVE_DIR="$HOME/code/pecker-grove" ~/dev/pecker-nest/scripts/doctor.sh` (in bash, zsh und fish gleich).
+**Ohne granary** ist der Normalfall, granary läuft nicht immer. Eine Session in der TUI meldet dann einmal beim Start `MCP servers need attention: kb …` und arbeitet weiter. Das Modell sieht kein Knowledge-Base-Tool und sagt einmal, dass sie nicht verfügbar ist. `doctor.sh` zeigt dafür eine `WARN`-Zeile mit dem Startbefehl, nie ein `FAIL`. Liegt granary nicht unter `~/dev/granary`, nennst du den Ort für diese Zeile in `GRANARY_DIR`: `env GRANARY_DIR="$HOME/code/granary" ~/dev/weaver/scripts/doctor.sh` (in bash, zsh und fish gleich).
 
 Im Container ist die Knowledge Base aus (M6). Die Regel „If the knowledge base is unavailable, say so once“ in `APPEND_SYSTEM.md` deckt beide Fälle ab.
 
 ### Stand der Knowledge Base prüfen
 
-grove indexiert den Arbeitsbaum deiner Notiz-Checkouts, nicht das, was auf GitHub liegt. Eine Notiz kann deshalb fehlen, obwohl du sie geschrieben hast: Sie steckt in einem offenen Pull Request, der Checkout steht auf einem Feature-Branch oder hinter `origin`, oder grove hat sie übersprungen. Umgekehrt findet die Suche Notizen, die in keinem Commit stehen.
+granary indexiert den Arbeitsbaum deiner Notiz-Checkouts, nicht das, was auf GitHub liegt. Eine Notiz kann deshalb fehlen, obwohl du sie geschrieben hast: Sie steckt in einem offenen Pull Request, der Checkout steht auf einem Feature-Branch oder hinter `origin`, oder granary hat sie übersprungen. Umgekehrt findet die Suche Notizen, die in keinem Commit stehen.
 
-- **Die Seite deines Macs**, auch ohne grove: `~/dev/pecker-nest/scripts/doctor.sh` zeigt nach der Zeile `knowledge base:` je Label eine Zeile `kb sources:`. `PASS`, wenn der Checkout auf dem Default-Branch des Remotes steht, auf dessen Commit, ohne uncommittete Notizen und ohne offene Pull Requests; sonst `WARN` mit dem Fix, nie `FAIL`. Nur diese Prüfung: `~/dev/pecker-nest/scripts/kb-sources.sh`, eine Zeile je Label (`--json` für Skripte). Beide Befehle sind in bash, zsh und fish gleich.
-- **Beide Seiten**, in einer Pi-Session mit laufendem grove: `/kb-status`. Es stellt je Label nebeneinander, welchen Commit grove gelesen hat, wo der Checkout steht und was der Remote hat, dazu übersprungene und fehlgeschlagene Notizen, offene Pull Requests und groves ausgeschlossene Pfade. Die Fixes nennt es in dieser Reihenfolge: Pull Requests mergen, `git -C <ordner> pull --ff-only`, in grove *Sync notes and URLs* (oder das nächste Intervall abwarten), übersprungene Notizen reparieren. Läuft grove nicht, zeigt es nur die Seite deines Macs und sagt das. Es ändert selbst nichts.
+- **Die Seite deines Macs**, auch ohne granary: `~/dev/weaver/scripts/doctor.sh` zeigt nach der Zeile `knowledge base:` je Label eine Zeile `kb sources:`. `PASS`, wenn der Checkout auf dem Default-Branch des Remotes steht, auf dessen Commit, ohne uncommittete Notizen und ohne offene Pull Requests; sonst `WARN` mit dem Fix, nie `FAIL`. Nur diese Prüfung: `~/dev/weaver/scripts/kb-sources.sh`, eine Zeile je Label (`--json` für Skripte). Beide Befehle sind in bash, zsh und fish gleich.
+- **Beide Seiten**, in einer Pi-Session mit laufendem granary: `/kb-status`. Es stellt je Label nebeneinander, welchen Commit granary gelesen hat, wo der Checkout steht und was der Remote hat, dazu übersprungene und fehlgeschlagene Notizen, offene Pull Requests und granarys ausgeschlossene Pfade. Die Fixes nennt es in dieser Reihenfolge: Pull Requests mergen, `git -C <ordner> pull --ff-only`, in granary *Sync notes and URLs* (oder das nächste Intervall abwarten), übersprungene Notizen reparieren. Läuft granary nicht, zeigt es nur die Seite deines Macs und sagt das. Es ändert selbst nichts.
 
-Woher die Ordner kommen: aus groves `.env`, und daraus nur die Zeilen `NOTES_DIR=` und `NOTES_SOURCES=`. Die Datei wird nie eingelesen (`source`), und kein anderer Wert erscheint in einer Ausgabe; ein Canary-Test hält das fest. Die Labels sind groves: ohne `NOTES_SOURCES` das Label `notes` für `NOTES_DIR`, sonst je Paar `label=ordner` eines, der Ordner in `NOTES_DIR`. Liegt grove woanders, gilt `GROVE_DIR` wie für die Zeile `knowledge base:`.
+Woher die Ordner kommen: aus granarys `.env`, und daraus nur die Zeilen `NOTES_DIR=` und `NOTES_SOURCES=`. Die Datei wird nie eingelesen (`source`), und kein anderer Wert erscheint in einer Ausgabe; ein Canary-Test hält das fest. Die Labels sind granarys: ohne `NOTES_SOURCES` das Label `notes` für `NOTES_DIR`, sonst je Paar `label=ordner` eines, der Ordner in `NOTES_DIR`. Liegt granary woanders, gilt `GRANARY_DIR` wie für die Zeile `knowledge base:`.
 
-Ein Checkout wird nie verändert: kein Fetch, Pull, Switch oder Commit, und `git status` läuft ohne optionale Locks, schreibt also nicht einmal den Index. Den Remote liest `git ls-remote --symref origin HEAD`, höchstens 10 Sekunden lang; offline steht „remote not checked“ in der Zeile, und den Default-Branch nimmt das Skript dann aus dem Klon. Offene Pull Requests holt `gh pr list`; ohne `gh` oder ohne `gh auth login` heißt es „pull requests not checked“. grove pullt nie von selbst (groves `startup.md`, §4), deshalb ist `pull --ff-only` immer dein Schritt.
+Ein Checkout wird nie verändert: kein Fetch, Pull, Switch oder Commit, und `git status` läuft ohne optionale Locks, schreibt also nicht einmal den Index. Den Remote liest `git ls-remote --symref origin HEAD`, höchstens 10 Sekunden lang; offline steht „remote not checked“ in der Zeile, und den Default-Branch nimmt das Skript dann aus dem Klon. Offene Pull Requests holt `gh pr list`; ohne `gh` oder ohne `gh auth login` heißt es „pull requests not checked“. granary pullt nie von selbst (granarys `startup.md`, §4), deshalb ist `pull --ff-only` immer dein Schritt.
 
 In jeder Session sieht das Modell `mcp__kb__index_status` jetzt direkt. „Knowledge base first“ und der Skill `best-practices` sagen: Bevor es behauptet, die Knowledge Base habe nichts zu einem Thema, ruft es `index_status` auf und nennt einen veralteten oder unvollständigen Index statt „nichts“. Subagents bekommen auch dieses Tool nicht (siehe oben). Tests 6 und 7 bleiben, wie sie sind.
 
@@ -204,7 +204,7 @@ In jeder Session sieht das Modell `mcp__kb__index_status` jetzt direkt. „Knowl
 
 Schon erledigt: pi-subagents ist geprüft und auf 0.87.0 gepinnt (Befund in [v1-notes.md](v1-notes.md#pi-subagents)). Die vier Rollen liegen in `agent/agents/`. Nicht genutzte Builtins (externe CLIs, Web-Recherche) sind deaktiviert.
 
-1. Am ersten echten Feature im laufenden Projekt (M7, zuerst pecker-grove M3c.2), oder auf einem Branch einen kleinen Bug einbauen und committen.
+1. Am ersten echten Feature im laufenden Projekt (M7, zuerst granary M3c.2), oder auf einem Branch einen kleinen Bug einbauen und committen.
 2. **Test 8**, in der TUI:
 
    ```text
@@ -255,7 +255,7 @@ Steuernachrichten und Follow-ups behalten die aktuelle Stufe; Wiederholungen nac
 
 ### Modellvergleich GLM gegen Kimi (👤 an 2–3 echten Schritten)
 
-Entschieden am 08.11.: Kimi K3.1 Pro wird an zwei, drei Schritten gegen GLM 5.3 getestet, GLM bleibt der Standard. Nimm echte Schritte aus dem laufenden Projekt (M7), keine erfundenen Aufgaben, und möglichst solche, bei denen GLM sich bisher schwer getan hat. Claude Code trägt die Ergebnisse in die Feldnotiz ein (`/nest-handoff`, Abschnitt „Model comparison“).
+Entschieden am 08.11.: Kimi K3.1 Pro wird an zwei, drei Schritten gegen GLM 5.3 getestet, GLM bleibt der Standard. Nimm echte Schritte aus dem laufenden Projekt (M7), keine erfundenen Aufgaben, und möglichst solche, bei denen GLM sich bisher schwer getan hat. Claude Code trägt die Ergebnisse in die Feldnotiz ein (`/weaver-handoff`, Abschnitt „Model comparison“).
 
 **Vergleich beim Planen** (je Schritt):
 
@@ -282,7 +282,7 @@ Dann `PLAN.glm.md` und `PLAN.md` vergleichen: Findet der Plan die echte Einschr�
 
 Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite überschreibt das Modell nur für diesen Lauf; `agent/agents/reviewer.md` bleibt unverändert. Verglichen wird, wer die echten Fehler findet und wer Fehlalarme produziert, nicht wer mehr schreibt.
 
-**Kosten:** `node ~/dev/pecker-nest/scripts/session-report.ts --cwd "$PWD"` zeigt sie je Modell, der Abschnitt „Router“ zählt die Wechsel je starkem Modell. Kimi kostet beim Output gut das Doppelte von GLM; der Vergleich muss also einen klaren Vorteil zeigen, nicht nur einen Unterschied.
+**Kosten:** `node ~/dev/weaver/scripts/session-report.ts --cwd "$PWD"` zeigt sie je Modell, der Abschnitt „Router“ zählt die Wechsel je starkem Modell. Kimi kostet beim Output gut das Doppelte von GLM; der Vergleich muss also einen klaren Vorteil zeigen, nicht nur einen Unterschied.
 
 **Entscheidung** nach 2–3 Schritten im Planungschat: GLM bleibt Standard, oder Kimi wird es (dann `DEFAULT_STRONG` in `extensions/lib/router-logic.ts` und die Rollen in `agent/agents/` umstellen), oder Kimi bleibt als Option für harte Schritte.
 
@@ -291,31 +291,31 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
 1. Image bauen. Es enthält eine Kopie des Repos, deshalb nach jeder Änderung neu bauen:
 
    ```bash
-   ~/dev/pecker-nest/scripts/build-image.sh
+   ~/dev/weaver/scripts/build-image.sh
    ```
 
-   Das Skript baut `pecker-nest-pi` und setzt die Labels `nest.commit` (der `HEAD` des Repos) und `nest.dirty` (`1`, wenn uncommittete Änderungen im Repo lagen). `pi-run.sh` prüft sie vor jedem Lauf: Passt der Commit nicht zum `HEAD`, fehlt das Label oder ist `nest.dirty=1`, startet der Lauf nicht (Exit-Code 65) und nennt den Befehl zum Neubauen. `PI_RUN_ALLOW_STALE_IMAGE=1` übergeht die Prüfung.
+   Das Skript baut `weaver-pi` und setzt die Labels `weaver.commit` (der `HEAD` des Repos) und `weaver.dirty` (`1`, wenn uncommittete Änderungen im Repo lagen). `pi-run.sh` prüft sie vor jedem Lauf: Passt der Commit nicht zum `HEAD`, fehlt das Label oder ist `weaver.dirty=1`, startet der Lauf nicht (Exit-Code 65) und nennt den Befehl zum Neubauen. `PI_RUN_ALLOW_STALE_IMAGE=1` übergeht die Prüfung.
 
 2. **Test 10:**
 
    Einmalig den Container-Key (mit Kreditlimit) im macOS-Schlüsselbund ablegen. Der Befehl fragt nach dem Key, er bleibt also aus der Shell-History; er ist in bash, zsh und fish derselbe:
 
    ```bash
-   security add-generic-password -U -a "$USER" -s pecker-nest-container-key -w
+   security add-generic-password -U -a "$USER" -s weaver-container-key -w
    ```
 
    Dann:
 
    ```bash
-   ~/dev/pecker-nest/docker/pi-run.sh -C ~/dev/pecker-api "<kleine Aufgabe>"
-   ~/dev/pecker-nest/docker/pi-run.sh -C ~/dev/pecker-ml "<kleine Aufgabe>"
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api "<kleine Aufgabe>"
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-ml "<kleine Aufgabe>"
    ```
 
-   Der Key erreicht den Container als `OPENROUTER_API_KEY`, nur über die Umgebung. `pi-run.sh` sucht ihn so: `PI_RUN_OPENROUTER_API_KEY`, dann der Schlüsselbund-Eintrag `pecker-nest-container-key` (anderer Name: `PI_RUN_KEYCHAIN_SERVICE`). Dein interaktiver `OPENROUTER_API_KEY` ohne Limit wird nur mit `PI_RUN_ALLOW_INTERACTIVE_KEY=1` verwendet. Sonst bricht das Skript mit Exit-Code 64 ab und nennt den Schlüsselbund-Befehl.
+   Der Key erreicht den Container als `OPENROUTER_API_KEY`, nur über die Umgebung. `pi-run.sh` sucht ihn so: `PI_RUN_OPENROUTER_API_KEY`, dann der Schlüsselbund-Eintrag `weaver-container-key` (anderer Name: `PI_RUN_KEYCHAIN_SERVICE`). Dein interaktiver `OPENROUTER_API_KEY` ohne Limit wird nur mit `PI_RUN_ALLOW_INTERACTIVE_KEY=1` verwendet. Sonst bricht das Skript mit Exit-Code 64 ab und nennt den Schlüsselbund-Befehl.
 
    Erwartung:
    - `result: ok`, `models exit: 0` und `gate exit: 0`. `models exit` ist `pi update --models` vor dem Lauf: Es lädt die Modellliste deines Container-Keys (braucht `pi.dev` und `openrouter.ai`). Scheitert es, läuft Pi mit seinem eingebauten Katalog weiter; die Routing-Vorgaben gelten trotzdem.
-   - Das JSONL-Log liegt in `~/dev/pecker-nest/runs/<id>.jsonl`, Setup-, Modell- und Gate-Ausgabe in `<id>.stderr.log`.
+   - Das JSONL-Log liegt in `~/dev/weaver/runs/<id>.jsonl`, Setup-, Modell- und Gate-Ausgabe in `<id>.stderr.log`.
    - „changed files“ listet nur Dateien des Repos.
 
    Abhängigkeiten installiert der Container selbst (`pnpm-lock.yaml` → `pnpm install --frozen-lockfile`, `uv.lock` → `uv sync --frozen`, sonst `PI_RUN_SETUP="…"`). Dein `node_modules` und `.venv` auf dem Host bleiben unberührt.
@@ -326,44 +326,44 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
 
 Exit-Codes von `pi-run.sh`: 0 ok, 2 Gate nach dem Lauf rot, 3 Setup fehlgeschlagen, 64 falscher Aufruf oder kein Container-Key, 65 Image fehlt oder ist veraltet, sonst der Exit-Code von Pi.
 
-## M7 – Dogfooding mit Claude: pecker-grove M3c.2, danach undertext (👤)
+## M7 – Dogfooding mit Claude: granary M3c.2, danach undertext (👤)
 
-Entschieden am 07.11.: nest baut echte Projekte statt der Pilot-Repos. Geändert am 08.11.: Das erste Projekt ist pecker-grove M3c.2 („Feedback becomes eval items“, `plan-daily-use.md` §3 in grove), nicht undertext M1. undertext folgt, sobald M2 geschrieben ist. pecker-beak bleibt bei Claude Code (sein `AGENTS.md` und `.pi/settings.json` sind für den Betrieb von Beak, nicht für den Bau). pecker-nest selbst wird nie mit nest gebaut: Das Safety-Gate sperrt Schreibzugriffe auf dieses Repo und auf Pis Agent-Verzeichnis.
+Entschieden am 07.11.: weaver baut echte Projekte statt der Pilot-Repos. Geändert am 08.11.: Das erste Projekt ist granary M3c.2 („Feedback becomes eval items“, `plan-daily-use.md` §3 in granary), nicht undertext M1. undertext folgt, sobald M2 geschrieben ist. bowerbird bleibt bei Claude Code (sein `AGENTS.md` und `.pi/settings.json` sind für den Betrieb von Beak, nicht für den Bau). weaver selbst wird nie mit weaver gebaut: Das Safety-Gate sperrt Schreibzugriffe auf dieses Repo und auf Pis Agent-Verzeichnis.
 
 **Einmalig:**
 
-1. `~/dev/pecker-nest/scripts/link.sh --claude` verlinkt zusätzlich die Claude-Code-Skills `nest-supervise` und `nest-handoff` nach `~/.claude/skills/`.
-2. pecker-grove bringt seine Schutzregeln und sein Gate selbst mit: `.pi/protect.json` und `.pi/gate.json` (`pnpm lint && pnpm test`, ohne Docker-Stack und ohne Netz) liegen in grove im Repo. `~/dev/pecker-nest/scripts/doctor.sh --repo ~/dev/pecker-grove` prüft beide und den Kontext `AGENTS.md`.
-3. In pecker-grove `pi` starten und `/trust`.
+1. `~/dev/weaver/scripts/link.sh --claude` verlinkt zusätzlich die Claude-Code-Skills `weaver-supervise` und `weaver-handoff` nach `~/.claude/skills/`.
+2. granary bringt seine Schutzregeln und sein Gate selbst mit: `.pi/protect.json` und `.pi/gate.json` (`pnpm lint && pnpm test`, ohne Docker-Stack und ohne Netz) liegen in granary im Repo. `~/dev/weaver/scripts/doctor.sh --repo ~/dev/granary` prüft beide und den Kontext `AGENTS.md`.
+3. In granary `pi` starten und `/trust`.
 
 **Für undertext, sobald es drankommt:**
 
-1. Vor der ersten nest-Session die Schutzregeln anlegen:
+1. Vor der ersten weaver-Session die Schutzregeln anlegen:
 
    ```bash
    mkdir -p ~/dev/undertext/.pi
-   cp ~/dev/pecker-nest/templates/undertext/protect.json ~/dev/undertext/.pi/protect.json
+   cp ~/dev/weaver/templates/undertext/protect.json ~/dev/undertext/.pi/protect.json
    ```
 
-   Sie verbieten dem Agenten, die zurückgehaltenen Samples zu lesen oder zu schreiben (`evals/samples/*test*.jsonl`, `*holdout*`, `*gaps*`, dazu `evals/import/**`, weil das Mapping des Konverters deren Quellen nennt), `CLAUDE.md` und die Milestone-Briefs zu ändern und `--split test|holdout|gaps` auszuführen. Die Globs passen zu undertexts echtem Layout (`harness-holdout.jsonl`, `harness-gaps.jsonl` aus PR #2) und greifen auch für Davids Test-Split, sobald er angelegt wird. Ein Unit-Test in pecker-nest prüft sie gegen diese Dateinamen. Die Datei gehört in den ersten PR, den nest in undertext öffnet.
-2. Sobald der pnpm-Workspace steht, das Gate anlegen: `cp ~/dev/pecker-nest/templates/undertext/gate.json ~/dev/undertext/.pi/gate.json` (`pnpm lint && pnpm test`). Vorher würde jeder Gate-Lauf an fehlenden Skripten scheitern. Der Agent darf `.pi/` nicht schreiben; das machst du.
+   Sie verbieten dem Agenten, die zurückgehaltenen Samples zu lesen oder zu schreiben (`evals/samples/*test*.jsonl`, `*holdout*`, `*gaps*`, dazu `evals/import/**`, weil das Mapping des Konverters deren Quellen nennt), `CLAUDE.md` und die Milestone-Briefs zu ändern und `--split test|holdout|gaps` auszuführen. Die Globs passen zu undertexts echtem Layout (`harness-holdout.jsonl`, `harness-gaps.jsonl` aus PR #2) und greifen auch für Davids Test-Split, sobald er angelegt wird. Ein Unit-Test in weaver prüft sie gegen diese Dateinamen. Die Datei gehört in den ersten PR, den weaver in undertext öffnet.
+2. Sobald der pnpm-Workspace steht, das Gate anlegen: `cp ~/dev/weaver/templates/undertext/gate.json ~/dev/undertext/.pi/gate.json` (`pnpm lint && pnpm test`). Vorher würde jeder Gate-Lauf an fehlenden Skripten scheitern. Der Agent darf `.pi/` nicht schreiben; das machst du.
 3. In undertext `pi` starten und `/trust`.
 4. Der Test-Split läuft am Ende eines Milestones einmal, von dir: `!pnpm eval --split test` in Pi oder im Terminal.
 
 **Jede Session:**
 
-Die Beispiele nennen pecker-grove; für undertext gilt dasselbe mit `~/dev/undertext` und seinem Milestone-Brief.
+Die Beispiele nennen granary; für undertext gilt dasselbe mit `~/dev/undertext` und seinem Milestone-Brief.
 
-1. Terminal 1, Claude Code in `~/dev/pecker-grove`: `/nest-supervise M3c.2 in plan-daily-use.md` (Aufgabe, Brief oder Milestone; grove hat für M3c.2 keine eigene Brief-Datei, der Abschnitt im Plan ist der Brief). Claude legt die Feldnotiz an (`~/dev/pecker-nest/field-notes/`, lokal, nicht versioniert) und protokolliert jeden Eingriff. In die Notiz kommt die geprüfte Konfiguration: pecker-nest-Commit, Pi-Version, Denkstufe je Stufe und Rolle, starkes Modell, und ob sich der Commit gegenüber der vorigen Notiz dieses Repos geändert hat. Claude tippt diese Zeile nicht selbst, sie kommt aus `node ~/dev/pecker-nest/scripts/field-note.ts config --repo pecker-grove`. Nur damit ist ein Vorher-nachher-Vergleich gültig.
-2. Terminal 2, Pi in `~/dev/pecker-grove`: arbeiten wie gewohnt (`/plan`, `/implement 1`, …). Unklare Aufgaben vorher mit `/hard` und `/skill:grill-me <Idee>` auf GLM klären. Bei Fragen zu Prefill, Export oder Dateiformaten liest der Skill zuerst die Datenmodelle und Loader, die das Feature bedient, und fragt aus dem, was der Code verlangt.
-3. Danach in Claude Code `/nest-handoff`. Claude ruft den Session-Report auf, prüft Diff und Akzeptanzkriterien, zählt die Mängel, die nests eigenes Gate und Review passiert haben (Bugs, abgeschwächte Tests, Regelbrüche), schließt die Notiz und gibt den Abschnitt „For the planning chat“ aus. Den gibst du dem Planungschat.
-4. Liegt der PR vor: in Cursor (bis zum 06.12. auch in Claude Code) im Produkt-Repo `/nest-review <PR>`, dahinter die Aufgabe, wie du sie nest gegeben hast. Claude sammelt die Fakten mit `scripts/nest-review.ts`, lässt dich die Sessions bestätigen, prüft Diff und Akzeptanzkriterien und ordnet jedes Problem einer der sechs Stellschrauben zu, mit mehreren Fixes samt Aufwand und Nutzen. Das Review speicherst du selbst; den Befehl gibt Claude mit. Ohne `--from` gilt der PR als nests Arbeit; für einen PR aus Cursor dasselbe mit `--from cursor`. Muster über alle Reviews: `node ~/dev/pecker-nest/scripts/nest-review.ts patterns` (in bash, zsh und fish derselbe Befehl).
+1. Terminal 1, Claude Code in `~/dev/granary`: `/weaver-supervise M3c.2 in plan-daily-use.md` (Aufgabe, Brief oder Milestone; granary hat für M3c.2 keine eigene Brief-Datei, der Abschnitt im Plan ist der Brief). Claude legt die Feldnotiz an (`~/dev/weaver/field-notes/`, lokal, nicht versioniert) und protokolliert jeden Eingriff. In die Notiz kommt die geprüfte Konfiguration: weaver-Commit, Pi-Version, Denkstufe je Stufe und Rolle, starkes Modell, und ob sich der Commit gegenüber der vorigen Notiz dieses Repos geändert hat. Claude tippt diese Zeile nicht selbst, sie kommt aus `node ~/dev/weaver/scripts/field-note.ts config --repo granary`. Nur damit ist ein Vorher-nachher-Vergleich gültig.
+2. Terminal 2, Pi in `~/dev/granary`: arbeiten wie gewohnt (`/plan`, `/implement 1`, …). Unklare Aufgaben vorher mit `/hard` und `/skill:grill-me <Idee>` auf GLM klären. Bei Fragen zu Prefill, Export oder Dateiformaten liest der Skill zuerst die Datenmodelle und Loader, die das Feature bedient, und fragt aus dem, was der Code verlangt.
+3. Danach in Claude Code `/weaver-handoff`. Claude ruft den Session-Report auf, prüft Diff und Akzeptanzkriterien, zählt die Mängel, die nests eigenes Gate und Review passiert haben (Bugs, abgeschwächte Tests, Regelbrüche), schließt die Notiz und gibt den Abschnitt „For the planning chat“ aus. Den gibst du dem Planungschat.
+4. Liegt der PR vor: in Cursor (bis zum 06.12. auch in Claude Code) im Produkt-Repo `/weaver-review <PR>`, dahinter die Aufgabe, wie du sie weaver gegeben hast. Claude sammelt die Fakten mit `scripts/weaver-review.ts`, lässt dich die Sessions bestätigen, prüft Diff und Akzeptanzkriterien und ordnet jedes Problem einer der sechs Stellschrauben zu, mit mehreren Fixes samt Aufwand und Nutzen. Das Review speicherst du selbst; den Befehl gibt Claude mit. Ohne `--from` gilt der PR als nests Arbeit; für einen PR aus Cursor dasselbe mit `--from cursor`. Muster über alle Reviews: `node ~/dev/weaver/scripts/weaver-review.ts patterns` (in bash, zsh und fish derselbe Befehl).
 5. Ging etwas schief: `/rewind` in Pi stellt den Arbeitsstand vor einem deiner Prompts wieder her.
 
-**Sessions über mehrere Tage:** Eine Feldnotiz ist offen, bis in ihrem Abschnitt „Session“ ein End-HEAD steht. Hörst du nur für heute auf, sag das Claude; die Notiz bleibt offen. Am nächsten Tag setzt `/nest-supervise` sie fort, statt eine neue anzulegen, und `/nest-handoff` nimmt die offene Notiz des Repos, auch wenn sie Tage alt ist. Der Session-Report zählt dann alle Pi-Sessions seit dem Start der Notiz (`--since <Datum>`). Welche Notiz offen ist, zeigt `node ~/dev/pecker-nest/scripts/field-note.ts open --repo pecker-grove` (derselbe Befehl in bash, zsh und fish).
+**Sessions über mehrere Tage:** Eine Feldnotiz ist offen, bis in ihrem Abschnitt „Session“ ein End-HEAD steht. Hörst du nur für heute auf, sag das Claude; die Notiz bleibt offen. Am nächsten Tag setzt `/weaver-supervise` sie fort, statt eine neue anzulegen, und `/weaver-handoff` nimmt die offene Notiz des Repos, auch wenn sie Tage alt ist. Der Session-Report zählt dann alle Pi-Sessions seit dem Start der Notiz (`--since <Datum>`). Welche Notiz offen ist, zeigt `node ~/dev/weaver/scripts/field-note.ts open --repo granary` (derselbe Befehl in bash, zsh und fish).
 
 
-**Session-Report von Hand:** `node ~/dev/pecker-nest/scripts/session-report.ts --cwd ~/dev/pecker-grove` (letzte Session) oder `--since 8h` (alle Sessions des Tages), `--json` für Rohdaten. Der Befehl ist in bash, zsh und fish derselbe.
+**Session-Report von Hand:** `node ~/dev/weaver/scripts/session-report.ts --cwd ~/dev/granary` (letzte Session) oder `--since 8h` (alle Sessions des Tages), `--json` für Rohdaten. Der Befehl ist in bash, zsh und fish derselbe.
 
 Für die nächsten Entscheidungen im Planungschat zählen drei Stellen des Reports:
 
@@ -381,10 +381,10 @@ Für die nächsten Entscheidungen im Planungschat zählen drei Stellen des Repor
 Die Tests des Repos laufen gegen einen Mock. Was die echten Modelle und OpenRouter mit den Anfragen machen, klärt ein Skript, das du selbst startest:
 
 ```bash
-node ~/dev/pecker-nest/scripts/probe-openrouter.ts
+node ~/dev/weaver/scripts/probe-openrouter.ts
 ```
 
-Es nimmt den Key aus `PROBE_OPENROUTER_API_KEY`, sonst den Schlüsselbund-Eintrag `pecker-nest-container-key` (derselbe wie für `pi-run.sh`). Einen exportierten `OPENROUTER_API_KEY` nimmt es nie von selbst. Die Anfragen gehen durch Pis eigenen Client mit `agent/models.json`: Routing-Vorgaben, Denkstufe (Flash `high`, starkes Modell `max`) und Session-Header sind also die, die Pi schickt. Ein voller Lauf sind etwa 20 kleine Anfragen mit höchstens 1024 Output-Tokens (`PROBE_MAX_TOKENS`); der Bericht nennt die Kosten, die OpenRouter meldet. Er steht auf der Konsole und in `runs/probe-<zeitstempel>.md`.
+Es nimmt den Key aus `PROBE_OPENROUTER_API_KEY`, sonst den Schlüsselbund-Eintrag `weaver-container-key` (derselbe wie für `pi-run.sh`). Einen exportierten `OPENROUTER_API_KEY` nimmt es nie von selbst. Die Anfragen gehen durch Pis eigenen Client mit `agent/models.json`: Routing-Vorgaben, Denkstufe (Flash `high`, starkes Modell `max`) und Session-Header sind also die, die Pi schickt. Ein voller Lauf sind etwa 20 kleine Anfragen mit höchstens 1024 Output-Tokens (`PROBE_MAX_TOKENS`); der Bericht nennt die Kosten, die OpenRouter meldet. Er steht auf der Konsole und in `runs/probe-<zeitstempel>.md`.
 
 | Abschnitt | Frage |
 | --- | --- |
@@ -406,7 +406,7 @@ Den Bericht gibst du dem Planungschat. Was daraus folgt (Provider festlegen, Fla
 ## Nach jedem Pi- oder Config-Update
 
 ```bash
-cd ~/dev/pecker-nest
+cd ~/dev/weaver
 npm ci && npm run check && npm run e2e     # ohne Tokens, prüft die Verdrahtung gegen dein installiertes Pi
 scripts/build-image.sh && npm run e2e:docker
 scripts/doctor.sh --docker                 # Werkzeuge, Links, Login, Modelle, dazu Docker-Daemon, Image und Container-Key
@@ -416,13 +416,13 @@ Die zweite und die dritte Zeile brauchst du nur für Headless-Läufe im Containe
 
 `scripts/doctor.sh` gibt je Prüfung eine Zeile aus, die mit `PASS`, `WARN` oder `FAIL` beginnt; `WARN` und `FAIL` enden mit dem Befehl, der es behebt. Bei einem `FAIL` ist der Exit-Code 1. Es prüft unter anderem, ob `pi --version` zur Version in `package.json` passt (älter: `FAIL`; neuer: `WARN`, dann zuerst `npm run e2e`). Es ändert nichts, gibt keine Schlüssel aus und kostet keine Tokens.
 
-- **Ohne `--docker`** bleiben Docker-Daemon und Image ungeprüft. Dafür steht eine Zeile `SKIP  docker: …` in der Ausgabe, die den Befehl mit `--docker` nennt; sie zählt weder als Warnung noch als Fehler. Der Schlüsselbund-Eintrag `pecker-nest-container-key` wird trotzdem geprüft, weil die Live-Probe denselben Eintrag liest. Fehlt er, ist das hier nur ein `WARN`.
+- **Ohne `--docker`** bleiben Docker-Daemon und Image ungeprüft. Dafür steht eine Zeile `SKIP  docker: …` in der Ausgabe, die den Befehl mit `--docker` nennt; sie zählt weder als Warnung noch als Fehler. Der Schlüsselbund-Eintrag `weaver-container-key` wird trotzdem geprüft, weil die Live-Probe denselben Eintrag liest. Fehlt er, ist das hier nur ein `WARN`.
 - **Mit `--docker`** kommen die Prüfungen für Headless-Läufe dazu: Der Daemon muss laufen, das Image muss vom aktuellen Commit stammen, und ein fehlender Schlüsselbund-Eintrag ist ein `FAIL`.
-- **Die Knowledge Base** hat eine eigene Zeile, die nie ein `FAIL` ist: `PASS`, wenn grove antwortet und Pi angemeldet ist, sonst `WARN` mit dem Befehl, der grove startet, oder mit `pi mcp login kb`. Dafür ruft das Skript `pi mcp list --json` auf; Pi erneuert dabei gegebenenfalls sein eigenes Token.
-- **Die Quellen der Knowledge Base** haben je Label eine Zeile `kb sources:`, ebenfalls nie ein `FAIL` und unabhängig davon, ob grove läuft: ob der Notiz-Checkout auf dem Default-Branch und auf dem Commit des Remotes steht, ohne uncommittete Notizen und offene Pull Requests (M3, „Stand der Knowledge Base prüfen“). Sie liest dafür `git ls-remote` und `gh pr list`, nie einen Fetch.
-- **Mit `--repo <pfad>`** prüft es zusätzlich `.pi/protect.json`, `.pi/gate.json` und `AGENTS.md` eines Repos, in dem nest arbeiten soll. Beide Schalter lassen sich kombinieren.
+- **Die Knowledge Base** hat eine eigene Zeile, die nie ein `FAIL` ist: `PASS`, wenn granary antwortet und Pi angemeldet ist, sonst `WARN` mit dem Befehl, der granary startet, oder mit `pi mcp login kb`. Dafür ruft das Skript `pi mcp list --json` auf; Pi erneuert dabei gegebenenfalls sein eigenes Token.
+- **Die Quellen der Knowledge Base** haben je Label eine Zeile `kb sources:`, ebenfalls nie ein `FAIL` und unabhängig davon, ob granary läuft: ob der Notiz-Checkout auf dem Default-Branch und auf dem Commit des Remotes steht, ohne uncommittete Notizen und offene Pull Requests (M3, „Stand der Knowledge Base prüfen“). Sie liest dafür `git ls-remote` und `gh pr list`, nie einen Fetch.
+- **Mit `--repo <pfad>`** prüft es zusätzlich `.pi/protect.json`, `.pi/gate.json` und `AGENTS.md` eines Repos, in dem weaver arbeiten soll. Beide Schalter lassen sich kombinieren.
 
-Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (pecker-grove, später undertext).
+Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (granary, später undertext).
 
 ## Entschieden
 
@@ -435,34 +435,35 @@ Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (peck
 | 30.10.2026 | Container-Variante | Plain Docker, wie gebaut und getestet. |
 | 30.10.2026 | Pilot-Repos | `davidkutt/pecker-api` (TypeScript) und `davidkutt/pecker-ml` (Python), mit Minimal-Gerüst auf `main`. |
 | 07.11.2026 | Modellstrategie | Strategie A: DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein (`router/escalate`). DeepSeek V4 Pro entfällt. |
-| 07.11.2026 | Testprojekte | Echte Arbeit statt Pilot-Repos: undertext M1, danach pecker-grove M3c.2. pecker-beak bleibt bei Claude Code. Kein synthetischer Benchmark. |
+| 07.11.2026 | Testprojekte | Echte Arbeit statt Pilot-Repos: undertext M1, danach granary M3c.2. bowerbird bleibt bei Claude Code. Kein synthetischer Benchmark. |
 | 07.11.2026 | undertext-Code über OpenRouter | Erlaubt, mit ZDR-Routing wie bisher. |
-| 07.11.2026 | Begleitung | Claude Code beobachtet jede nest-Session (`/nest-supervise`) und schreibt danach eine Übergabe (`/nest-handoff`) für den Planungschat. |
+| 07.11.2026 | Begleitung | Claude Code beobachtet jede weaver-Session (`/weaver-supervise`) und schreibt danach eine Übergabe (`/weaver-handoff`) für den Planungschat. |
 | 08.11.2026 | Flash-Stand | `deepseek/deepseek-v4.1-flash-1017` (Stand 17.10.) statt des Stands vom 10.09., weil er bei Coding und Agent-Aufgaben besser ist, zum selben Preis. |
 | 08.11.2026 | Ersatz für GLM 5.3 | Kimi K3.1 Pro kommt als Option dazu (`/strong kimi`) und wird an 2–3 M1-Schritten gegen GLM getestet. GLM bleibt Standard, damit die Übergabezahlen vergleichbar bleiben. Entscheidung danach im Planungschat. |
 | 08.11.2026 | DeepSeek V4.1 Pro | Beobachten, kein Erscheinungsdatum. Nichts einbauen, bis es da ist. |
-| 08.11.2026 | Claude Codes Konfiguration | `${CLAUDE_CONFIG_DIR:-~/.claude}` gilt für das Safety-Gate als Harness: nest ändert die Einstellungen und Skills seines Aufsehers nicht. |
-| 08.11.2026 | Erstes Projekt | pecker-grove M3c.2 statt undertext M1. undertext folgt, sobald M2 geschrieben ist. Ändert die Reihenfolge vom 07.11. |
-| 08.11.2026 | PR für nests Arbeit | Claude Code darf auf Bitte pushen und den PR eröffnen (Kategorie `admin`, zählt nicht gegen nest). Mergen bleibt bei David. |
+| 08.11.2026 | Claude Codes Konfiguration | `${CLAUDE_CONFIG_DIR:-~/.claude}` gilt für das Safety-Gate als Harness: weaver ändert die Einstellungen und Skills seines Aufsehers nicht. |
+| 08.11.2026 | Erstes Projekt | granary M3c.2 statt undertext M1. undertext folgt, sobald M2 geschrieben ist. Ändert die Reihenfolge vom 07.11. |
+| 08.11.2026 | PR für nests Arbeit | Claude Code darf auf Bitte pushen und den PR eröffnen (Kategorie `admin`, zählt nicht gegen weaver). Mergen bleibt bei David. |
 | 10.11.2026 | Denkstufe des starken Modells | Immer `max`: `/plan`, Eskalationen, `/hard` und der Reviewer. Flash bleibt auf `high`. |
-| 10.11.2026 | Container-Key | Liegt im macOS-Schlüsselbund (`pecker-nest-container-key`). `pi-run.sh` nimmt den interaktiven Key nie von selbst. |
+| 10.11.2026 | Container-Key | Liegt im macOS-Schlüsselbund (`weaver-container-key`). `pi-run.sh` nimmt den interaktiven Key nie von selbst. |
 | 10.11.2026 | Veraltetes Image | `pi-run.sh` startet nur ein Image, das `scripts/build-image.sh` aus dem aktuellen Commit gebaut hat. |
-| 12.11.2026 | Anmeldung an der Knowledge Base | Pi meldet sich bei grove per OAuth mit einem Client ID Metadata Document an (Scope `kb:read offline_access`). Kein Token und kein Secret im Repo oder in einer Shell-Konfiguration. Begründung: [research/grove-kb-auth.md](research/grove-kb-auth.md). |
-| 15.11.2026 | Eigenes Metadata Document | Keycloak 26.8 lehnt Pis Dokument auf `pi.dev` ab (unbekanntes Feld `token_endpoint_auth_methods_supported`). nest veröffentlicht eine Kopie ohne dieses Feld auf GitHub Pages und setzt sie als `oauth.clientId`; grove bekommt die Client-Policy `mcp-pi` für `davidkutt.github.io`. Siehe [v1-notes.md](v1-notes.md). |
-| 12.11.2026 | Knowledge Base in Subagents | Nicht in V1. `planner` und `reviewer` bleiben ohne `mcp:kb`-Tool, weil sie sonst ohne laufendes grove nicht starten. |
-| 18.11.2026 | `git push` in Cursor | **Vorschlag, wartet auf David:** Der Cursor-Adapter lehnt jeden Push ab (`deny`), auch den eigenen Branch nach `origin`, wie nest. Der Brief sah dafür ein `ask` vor; unter Auto-Review läuft ein `ask` aber ohne Nachfrage durch, sobald Auto-Review den Befehl für sicher hält (X1 in [research/cursor-hooks.md](research/cursor-hooks.md)), und der Hook sieht den Run Mode nicht. David pusht selbst. Soll es doch `ask` werden, gilt es nur in Allowlist und Run Everything. |
+| 12.11.2026 | Anmeldung an der Knowledge Base | Pi meldet sich bei granary per OAuth mit einem Client ID Metadata Document an (Scope `kb:read offline_access`). Kein Token und kein Secret im Repo oder in einer Shell-Konfiguration. Begründung: [research/granary-kb-auth.md](research/granary-kb-auth.md). |
+| 15.11.2026 | Eigenes Metadata Document | Keycloak 26.8 lehnt Pis Dokument auf `pi.dev` ab (unbekanntes Feld `token_endpoint_auth_methods_supported`). weaver veröffentlicht eine Kopie ohne dieses Feld auf GitHub Pages und setzt sie als `oauth.clientId`; granary bekommt die Client-Policy `mcp-pi` für `davidkutt.github.io`. Siehe [v1-notes.md](v1-notes.md). |
+| 12.11.2026 | Knowledge Base in Subagents | Nicht in V1. `planner` und `reviewer` bleiben ohne `mcp:kb`-Tool, weil sie sonst ohne laufendes granary nicht starten. |
+| 18.11.2026 | `git push` in Cursor | **Vorschlag, wartet auf David:** Der Cursor-Adapter lehnt jeden Push ab (`deny`), auch den eigenen Branch nach `origin`, wie weaver. Der Brief sah dafür ein `ask` vor; unter Auto-Review läuft ein `ask` aber ohne Nachfrage durch, sobald Auto-Review den Befehl für sicher hält (X1 in [research/cursor-hooks.md](research/cursor-hooks.md)), und der Hook sieht den Run Mode nicht. David pusht selbst. Soll es doch `ask` werden, gilt es nur in Allowlist und Run Everything. |
 | 18.11.2026 | `~/.agents` | Gilt für Pis Safety-Gate und den Cursor-Adapter als Harness, wie `~/.claude`: Pi und Cursor laden die Skills aus `~/.agents/skills` in jede Sitzung, und `link.sh --cursor` legt nests Skills dort ab. Aus dem Review des Cursor-Adapters ([tasks/cursor-adapter-review.md](tasks/cursor-adapter-review.md)). |
 | 18.11.2026 | GitHub-Schreibzugriffe | Agenten mergen, approven, schließen und kommentieren nie (AGENTS.md). Safety-Gate und Cursor-Adapter lehnen die `gh`-Befehle dafür ab, ebenso `gh api` mit einer anderen Methode als GET oder mit Feldern; `gh pr create` und lesende Befehle bleiben erlaubt. Aus demselben Review. |
-| 21.11.2026 | Review pro PR | `/nest-review` prüft jeden PR von nest oder Cursor: ob die Aufgabe erfüllt ist, was schlecht lief, und an welcher von sechs Stellschrauben es liegt (Config, Anweisungen, Harness-Code, Ziel-Repo, Aufgabenstellung, Umgebung), mit mehreren Fixes samt Aufwand und Nutzen. Läuft neben `/nest-handoff`, nicht statt. Plan: [tasks/nest-review.md](tasks/nest-review.md). |
+| 21.11.2026 | Review pro PR | `/weaver-review` prüft jeden PR von weaver oder Cursor: ob die Aufgabe erfüllt ist, was schlecht lief, und an welcher von sechs Stellschrauben es liegt (Config, Anweisungen, Harness-Code, Ziel-Repo, Aufgabenstellung, Umgebung), mit mehreren Fixes samt Aufwand und Nutzen. Läuft neben `/weaver-handoff`, nicht statt. Plan: [tasks/weaver-review.md](tasks/weaver-review.md). |
 | 21.11.2026 | Reviewer | Immer Claude, damit Reviews vergleichbar bleiben; der Skill läuft in Cursor und Claude Code, nicht in Pi. Baut David einen Cursor-PR mit demselben Modell, vermerkt das Review es. |
-| 21.11.2026 | Ein PR – ein Modell | Jeder PR stammt von genau einem Agenten: nest oder ein Modell in Cursor. Findet das Review Spuren eines zweiten, fragt es nach und bricht ab, wenn es einer war. |
+| 21.11.2026 | Ein PR – ein Modell | Jeder PR stammt von genau einem Agenten: weaver oder ein Modell in Cursor. Findet das Review Spuren eines zweiten, fragt es nach und bricht ab, wenn es einer war. |
 | 21.11.2026 | Ablage der Reviews | Der Skill schreibt nichts. David speichert jedes Review (Englisch) in `field-notes/reviews/`, lokal und git-ignoriert. Rohlogs (Pis Session-Dateien, Cursors Transkript) darf das Review lokal lesen, zitiert aber höchstens fünf Zeilen. |
-| 24.11.2026 | Herkunft im Review | Ohne `--from` nimmt `/nest-review` nest an; einen PR aus Cursor kennzeichnet David mit `--from cursor`. Ändert „Origin as input“ aus dem Brief vom 21.11., nach dem das Review ohne Herkunft nachfragte. Findet `collect` bei angenommenem nest keine Pi-Session im Fenster, bricht es ab und nennt `--from cursor`. |
+| 24.11.2026 | Herkunft im Review | Ohne `--from` nimmt `/weaver-review` weaver an; einen PR aus Cursor kennzeichnet David mit `--from cursor`. Ändert „Origin as input“ aus dem Brief vom 21.11., nach dem das Review ohne Herkunft nachfragte. Findet `collect` bei angenommenem weaver keine Pi-Session im Fenster, bricht es ab und nennt `--from cursor`. |
 | 24.11.2026 | Specht: Zeichen | Nur druckbares ASCII, überall: Arbeitsanzeige, Fußzeile, Sitzstange und alles, was noch kommt (Startbild, Szenen). Farbe nur über Theme-Farben. Unicode-Blöcke, Braille und Emoji sind verworfen, weil nur ASCII in jedem Font und Terminal genau eine Spalte breit ist. Plan: [tasks/bird-deluxe.md](tasks/bird-deluxe.md). |
 | 24.11.2026 | Specht: Terminal und Ton | Ziel ist Apple Terminal mit fish. Damit entfallen Inline-Bilder (Kitty- und iTerm2-Protokoll). Kein Ton. |
-| 24.11.2026 | Specht: Sitzstange | Fünf Zeilen über dem Editor, immer sichtbar, auch zwischen den Läufen. `/bird minimal` oder `PI_NEST_BIRD=minimal` zeigt den Specht wie bisher nur in Arbeitsanzeige und Fußzeile. |
-| 24.11.2026 | Specht: nur die Sitzstange | Der kleine Vogel `(o>` in Arbeitsanzeige und Fußzeile entfällt, mit ihm `/bird minimal` und `PI_NEST_BIRD=minimal`; ändert „Specht: Sitzstange“ vom selben Tag. Die Fußzeile behält ihren Text (starkes Modell, Reparaturrunde, Ergebnis des letzten Laufs), Pis Arbeitsanzeige zeigt nur ihre Meldung, ohne Spinner. `/bird on\|off` bleibt. |
-| 24.11.2026 | Specht: Meter | Der Stamm zeigt den Kontext bis zur Kompaktierung, nicht das ganze Fenster: 10 Felder von unten, ab 70 % gelb, ab 90 % rot. Bei nest kompaktiert Pi bei Fenster minus 800k Reserve, also bei rund 249k Tokens. Plan: [tasks/bird-meter.md](tasks/bird-meter.md). |
+| 24.11.2026 | Specht: Sitzstange | Fünf Zeilen über dem Editor, immer sichtbar, auch zwischen den Läufen. `/bird minimal` oder `PI_WEAVER_BIRD=minimal` zeigt den Specht wie bisher nur in Arbeitsanzeige und Fußzeile. |
+| 29.11.2026 | Name | Das Repo heißt `davidkutt/weaver-coding-agent`, im Code und in der Doku nur weaver (vorher pecker-nest, intern nest). Webervögel flechten die aufwendigsten Nester. Skills, Keychain-Eintrag, Image, Volume, Variablen, Konfigurationsordner und Checkpoint-Refs heißen mit; Umstellung in [renaming.md](renaming.md). |
+| 24.11.2026 | Specht: nur die Sitzstange | Der kleine Vogel `(o>` in Arbeitsanzeige und Fußzeile entfällt, mit ihm `/bird minimal` und `PI_WEAVER_BIRD=minimal`; ändert „Specht: Sitzstange“ vom selben Tag. Die Fußzeile behält ihren Text (starkes Modell, Reparaturrunde, Ergebnis des letzten Laufs), Pis Arbeitsanzeige zeigt nur ihre Meldung, ohne Spinner. `/bird on\|off` bleibt. |
+| 24.11.2026 | Specht: Meter | Der Stamm zeigt den Kontext bis zur Kompaktierung, nicht das ganze Fenster: 10 Felder von unten, ab 70 % gelb, ab 90 % rot. Bei weaver kompaktiert Pi bei Fenster minus 800k Reserve, also bei rund 249k Tokens. Plan: [tasks/bird-meter.md](tasks/bird-meter.md). |
 | 24.11.2026 | Specht: /meter | Eigener Befehl, nicht unter `/bird`: `/meter` zeigt Kontext und Kosten, `/meter context` und `/meter cost` je eins. Funktioniert auch bei `/bird off`. |
 | 24.11.2026 | Specht: Budget | Vorerst kein Budget, nur Zahlen. Ein Tagesbudget frühestens mit den Statistiken aus L4. |
 | 24.11.2026 | Specht: /compact-Hinweis | Nach grünem Gate ab 70 % schlägt die Sprechblase `/compact` vor. |

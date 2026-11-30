@@ -1,11 +1,11 @@
 /**
- * Facts for a pull request review (skills/nest-review), read from GitHub, Pi's session files and the
+ * Facts for a pull request review (skills/weaver-review), read from GitHub, Pi's session files and the
  * Cursor adapter's log instead of typed by hand, and the patterns across saved reviews.
  *
- *   node scripts/nest-review.ts collect [--from nest|cursor] [--pr <number|url>] [--since <date>] [--json]
- *   node scripts/nest-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]
+ *   node scripts/weaver-review.ts collect [--from weaver|cursor] [--pr <number|url>] [--since <date>] [--json]
+ *   node scripts/weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]
  *
- * `collect` runs in the product repository. The origin is nest unless `--from cursor` says otherwise. It reads the pull request with `gh` (read-only), proposes
+ * `collect` runs in the product repository. The origin is weaver unless `--from cursor` says otherwise. It reads the pull request with `gh` (read-only), proposes
  * the review window (from the commit the branch left `main` at to the last commit), lists the Pi
  * sessions that overlap it, sums up the Cursor adapter's gate and block records for the repository in
  * that window, and reads the CI state, the local checkout and the configuration under test. It names
@@ -13,7 +13,7 @@
  * only: never file contents, prompts, pull request titles or bodies, or command output.
  *
  * `patterns` reads the reviews David saved (default `field-notes/reviews/`, git-ignored): every
- * ```nest-review block in a Markdown file and every line of a `.jsonl` file holds one record, a review
+ * ```weaver-review block in a Markdown file and every line of a `.jsonl` file holds one record, a review
  * or a fix. It counts the problem tags per lever over the last reviews, shows what recurs and whether
  * a tag still turns up after a recorded fix. Nothing is written, and no request leaves the machine
  * except `gh`'s reads.
@@ -28,11 +28,11 @@ import { stateDir, LOG_FILE } from "../cursor/lib/context.ts";
 import { openNote, readConfig, renderConfig } from "./field-note.ts";
 import { buildReport, parseSession, sessionFiles, sessionsDir, encodeCwd } from "./session-report.ts";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // ---------------------------------------------------------------- levers and tags
 
-/** The six levers a problem is put down to (docs/tasks/nest-review.md). */
+/** The six levers a problem is put down to (docs/tasks/weaver-review.md). */
 export const LEVERS = ["config", "instructions", "harness", "target-repo", "task", "environment"] as const;
 export type Lever = (typeof LEVERS)[number];
 
@@ -224,7 +224,7 @@ export interface CursorActivity {
 	/**
 	 * When turns that changed files in the repository ended (a gate run or a docs-only skip). The stop
 	 * hook compares the working tree, so a turn also counts when Pi changed the files while a Cursor
-	 * chat ran beside it, as in a supervised nest session.
+	 * chat ran beside it, as in a supervised weaver session.
 	 */
 	changedTurns: string[];
 	gate: { runs: number; green: number; red: number; repairs: number; handedBack: number; findings: number };
@@ -286,11 +286,11 @@ export function cursorActivity(entries: readonly CursorLogEntry[], repoRoot: str
 
 // ---------------------------------------------------------------- decision (pure)
 
-export type Origin = "nest" | "cursor";
+export type Origin = "weaver" | "cursor";
 
 export interface Facts {
 	origin: Origin;
-	/** True when `--from` was not given and the origin is nest by default. */
+	/** True when `--from` was not given and the origin is weaver by default. */
 	originDefault?: boolean;
 	pr?: PullRequest;
 	prError?: string;
@@ -300,7 +300,7 @@ export interface Facts {
 	piSessions: PiSession[];
 	cursor: CursorActivity;
 	local: { head?: string; matchesPr: boolean; dirty: boolean; gateConfig?: string; canRunCheck: boolean };
-	nest: { config: string; commit: string; dirty: boolean; changedSinceWindowStart: boolean };
+	weaver: { config: string; commit: string; dirty: boolean; changedSinceWindowStart: boolean };
 	fieldNote?: string;
 }
 
@@ -316,21 +316,21 @@ export function assess(facts: Facts): { aborts: string[]; warnings: string[] } {
 		return { aborts, warnings };
 	}
 	const piChanged = facts.piSessions.filter((session) => session.edits > 0);
-	if (facts.origin === "nest") {
+	if (facts.origin === "weaver") {
 		if (!facts.piSessions.length)
 			aborts.push(
-				`no Pi session of this repository overlaps the window (${facts.piDir ?? "Pi's session folder"}): nothing to review nest's work by${facts.originDefault ? "; the origin is nest because --from was not given: if Cursor did the work, run collect with --from cursor" : ""}`,
+				`no Pi session of this repository overlaps the window (${facts.piDir ?? "Pi's session folder"}): nothing to review weaver's work by${facts.originDefault ? "; the origin is weaver because --from was not given: if Cursor did the work, run collect with --from cursor" : ""}`,
 			);
 		const during = (time: string) => facts.piSessions.some((session) => overlaps({ start: session.start, end: session.end }, { start: time, end: time, source: "since" }));
 		const outside = facts.cursor.changedTurns.filter((time) => !during(time));
 		const inside = facts.cursor.changedTurns.length - outside.length;
 		if (outside.length)
 			warnings.push(
-				`Cursor's agent changed files in this repository outside nest's sessions (${outside.length} turn(s): ${outside.join(", ")}): if that was work on this PR, it mixes two agents and the review stops (one PR, one model); David confirms`,
+				`Cursor's agent changed files in this repository outside weaver's sessions (${outside.length} turn(s): ${outside.join(", ")}): if that was work on this PR, it mixes two agents and the review stops (one PR, one model); David confirms`,
 			);
 		if (inside)
 			warnings.push(
-				`Cursor's adapter saw changed files in ${inside} turn(s) while nest's sessions ran: that is nest's work seen from a Cursor chat beside it, unless Cursor's agent changed files itself (an intervention, or a second agent); David confirms`,
+				`Cursor's adapter saw changed files in ${inside} turn(s) while weaver's sessions ran: that is weaver's work seen from a Cursor chat beside it, unless Cursor's agent changed files itself (an intervention, or a second agent); David confirms`,
 			);
 	}
 	if (facts.origin === "cursor") {
@@ -353,20 +353,20 @@ export function assess(facts: Facts): { aborts: string[]; warnings: string[] } {
 				`${ci} and the check cannot be repeated locally (${!facts.local.gateConfig ? "no .pi/gate.json" : !facts.local.matchesPr ? "HEAD is not the PR's head commit" : "uncommitted changes"})`,
 			);
 	}
-	if (facts.nest.dirty) warnings.push("the pecker-nest checkout has uncommitted changes: the configuration under test is not exactly a commit");
-	if (facts.nest.changedSinceWindowStart) warnings.push("pecker-nest has commits newer than the window start: the configuration line shows today's nest, which may not be the one that ran");
+	if (facts.weaver.dirty) warnings.push("the weaver checkout has uncommitted changes: the configuration under test is not exactly a commit");
+	if (facts.weaver.changedSinceWindowStart) warnings.push("weaver has commits newer than the window start: the configuration line shows today's weaver, which may not be the one that ran");
 	const lines = facts.pr.files.reduce((sum, file) => sum + file.additions + file.deletions, 0);
 	if (facts.pr.files.length > LARGE_DIFF_FILES || lines > LARGE_DIFF_LINES)
 		warnings.push(`large diff (${facts.pr.files.length} files, ${lines} lines): name the files you only saw in the --stat`);
 	const before = facts.piSessions.filter((session) => !session.commits);
-	if (facts.origin === "nest" && before.length) warnings.push(`${before.length} Pi session(s) in the window made none of the PR's commits: David confirms whether they belong to this PR`);
+	if (facts.origin === "weaver" && before.length) warnings.push(`${before.length} Pi session(s) in the window made none of the PR's commits: David confirms whether they belong to this PR`);
 	return { aborts, warnings };
 }
 
 // ---------------------------------------------------------------- output
 
 export function renderCollect(facts: Facts, verdict: { aborts: string[]; warnings: string[] }): string {
-	const lines: string[] = ["# nest-review facts", ""];
+	const lines: string[] = ["# weaver-review facts", ""];
 	const pr = facts.pr;
 	if (pr) {
 		const added = pr.files.reduce((sum, file) => sum + file.additions, 0);
@@ -378,11 +378,11 @@ export function renderCollect(facts: Facts, verdict: { aborts: string[]; warning
 	}
 	lines.push(`- Origin: ${facts.origin}${facts.originDefault ? " (default, no --from)" : ""}`);
 	if (facts.window) lines.push(`- Window (${facts.window.source}): ${facts.window.start} → ${facts.window.end}`);
-	lines.push(`- Config under test: ${facts.nest.config}`, `- Open field note: ${facts.fieldNote ?? "none"}`, "", "## Pi sessions in the window", "");
+	lines.push(`- Config under test: ${facts.weaver.config}`, `- Open field note: ${facts.fieldNote ?? "none"}`, "", "## Pi sessions in the window", "");
 	if (facts.piSessions.length) {
 		lines.push("| Session file | Start → end | PR commits during it | Edits |", "| --- | --- | ---: | ---: |");
 		for (const session of facts.piSessions) lines.push(`| \`${session.file}\` | ${session.start} → ${session.end} | ${session.commits} | ${session.edits} |`);
-		lines.push("", `After David confirms them: \`node ${join(NEST, "scripts/session-report.ts")} ${facts.piSessions.map((session) => session.file).join(" ")}\``);
+		lines.push("", `After David confirms them: \`node ${join(WEAVER, "scripts/session-report.ts")} ${facts.piSessions.map((session) => session.file).join(" ")}\``);
 	} else lines.push("None.");
 	const cursor = facts.cursor;
 	lines.push("", "## Cursor adapter in the window", "");
@@ -416,7 +416,7 @@ export interface ReviewRecord {
 	repo: string;
 	pr: number;
 	from: Origin;
-	nestCommit?: string;
+	weaverCommit?: string;
 	reviewer?: string;
 	taskMet?: "yes" | "partly" | "no";
 	findings: { lever: Lever; tag: string }[];
@@ -449,7 +449,7 @@ export function toRecord(value: unknown, source: string): ReviewRecord | FixReco
 	if (typeof data.date !== "string" || !DATE.test(data.date)) return `${source}: review without a date (YYYY-MM-DD)`;
 	if (typeof data.repo !== "string" || !data.repo) return `${source}: review without a repo`;
 	if (!Number.isInteger(data.pr)) return `${source}: review without a PR number`;
-	if (data.from !== "nest" && data.from !== "cursor") return `${source}: review whose from is neither nest nor cursor`;
+	if (data.from !== "weaver" && data.from !== "cursor") return `${source}: review whose from is neither weaver nor cursor`;
 	const findings = Array.isArray(data.findings) ? data.findings : [];
 	for (const finding of findings) {
 		const record = (finding ?? {}) as Record<string, unknown>;
@@ -463,7 +463,7 @@ export function toRecord(value: unknown, source: string): ReviewRecord | FixReco
 		repo: data.repo,
 		pr: data.pr as number,
 		from: data.from,
-		nestCommit: typeof data.nestCommit === "string" ? data.nestCommit : undefined,
+		weaverCommit: typeof data.weaverCommit === "string" ? data.weaverCommit : undefined,
 		reviewer: typeof data.reviewer === "string" ? data.reviewer : undefined,
 		taskMet: data.taskMet === "yes" || data.taskMet === "partly" || data.taskMet === "no" ? data.taskMet : undefined,
 		findings: findings.map((finding) => ({ lever: (finding as { lever: Lever }).lever, tag: (finding as { tag: string }).tag })),
@@ -472,7 +472,7 @@ export function toRecord(value: unknown, source: string): ReviewRecord | FixReco
 	};
 }
 
-/** Records in a saved file: ```nest-review blocks in Markdown, one JSON object per line in .jsonl. */
+/** Records in a saved file: ```weaver-review blocks in Markdown, one JSON object per line in .jsonl. */
 export function parseRecords(text: string, file: string): { records: (ReviewRecord | FixRecord)[]; errors: string[] } {
 	const records: (ReviewRecord | FixRecord)[] = [];
 	const errors: string[] = [];
@@ -482,7 +482,7 @@ export function parseRecords(text: string, file: string): { records: (ReviewReco
 			if (line.trim()) chunks.push({ json: line, line: index + 1 });
 		});
 	} else {
-		const block = /^```nest-review[^\n]*\n([\s\S]*?)^```/gm;
+		const block = /^```weaver-review[^\n]*\n([\s\S]*?)^```/gm;
 		for (let match = block.exec(text); match; match = block.exec(text)) {
 			const line = text.slice(0, match.index).split("\n").length;
 			for (const [offset, json] of match[1].split("\n").entries()) if (json.trim()) chunks.push({ json, line: line + 1 + offset });
@@ -569,7 +569,7 @@ export function countPatterns(records: readonly (ReviewRecord | FixRecord)[], la
 }
 
 export function renderPatterns(patterns: Patterns, errors: readonly string[]): string {
-	const lines = ["# nest-review patterns", "", `Reviews counted: ${patterns.reviews}. Recurring: in two or more reviews.`, ""];
+	const lines = ["# weaver-review patterns", "", `Reviews counted: ${patterns.reviews}. Recurring: in two or more reviews.`, ""];
 	if (patterns.rows.length) {
 		lines.push("| Lever | Tag | Reviews | PRs | Last seen | After the latest fix |", "| --- | --- | ---: | --- | --- | --- |");
 		for (const row of patterns.rows) {
@@ -583,7 +583,7 @@ export function renderPatterns(patterns: Patterns, errors: readonly string[]): s
 		for (const row of patterns.observed) lines.push(`- ${row.tag}${row.known ? "" : " (new)"}: ${row.reviews} review(s), ${row.prs.join(", ")}${row.reviews >= 2 ? " — due for a fix" : ""}`);
 	}
 	const fresh = [...new Set([...patterns.rows, ...patterns.observed].filter((row) => !row.known).map((row) => row.tag))];
-	if (fresh.length) lines.push("", `Tags not in the list (add them to TAGS in scripts/nest-review.ts or map them to a listed one): ${fresh.join(", ")}.`);
+	if (fresh.length) lines.push("", `Tags not in the list (add them to TAGS in scripts/weaver-review.ts or map them to a listed one): ${fresh.join(", ")}.`);
 	if (errors.length) lines.push("", "Records skipped:", ...errors.map((error) => `- ${error}`));
 	return lines.join("\n");
 }
@@ -627,8 +627,8 @@ function collect(options: { origin: Origin; originDefault: boolean; pr?: string;
 		piDir: join(sessionsDir(), encodeCwd(repoRoot)),
 		cursor: emptyActivity(),
 		local: { matchesPr: false, dirty: false, canRunCheck: false },
-		nest: { config: renderConfig(config), commit: config.commit, dirty: config.dirty, changedSinceWindowStart: false },
-		fieldNote: openNote(join(NEST, "field-notes"), basename(repoRoot)),
+		weaver: { config: renderConfig(config), commit: config.commit, dirty: config.dirty, changedSinceWindowStart: false },
+		fieldNote: openNote(join(WEAVER, "field-notes"), basename(repoRoot)),
 	};
 	const prNumber = options.pr === undefined ? undefined : parsePrRef(options.pr);
 	if (options.pr !== undefined && prNumber === undefined) {
@@ -659,8 +659,8 @@ function collect(options: { origin: Origin; originDefault: boolean; pr?: string;
 	facts.local.dirty = Boolean(run("git", ["status", "--porcelain"], repoRoot).out);
 	facts.local.gateConfig = existsSync(gateConfig) ? gateConfig : undefined;
 	facts.local.canRunCheck = Boolean(facts.local.gateConfig && facts.local.matchesPr && !facts.local.dirty);
-	const nestDate = run("git", ["-C", NEST, "log", "-1", "--format=%cI"]);
-	facts.nest.changedSinceWindowStart = Boolean(nestDate.ok && window.start && Date.parse(nestDate.out) > Date.parse(window.start));
+	const weaverDate = run("git", ["-C", WEAVER, "log", "-1", "--format=%cI"]);
+	facts.weaver.changedSinceWindowStart = Boolean(weaverDate.ok && window.start && Date.parse(weaverDate.out) > Date.parse(window.start));
 	return facts;
 }
 
@@ -674,13 +674,13 @@ function reviewFiles(dir: string): string[] {
 
 // ---------------------------------------------------------------- CLI
 
-const USAGE = "usage: nest-review.ts collect [--from nest|cursor] [--pr <number|url>] [--since <date>] [--cwd DIR] [--json]\n       nest-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]";
+const USAGE = "usage: weaver-review.ts collect [--from weaver|cursor] [--pr <number|url>] [--since <date>] [--cwd DIR] [--json]\n       weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]";
 
 function main(argv: string[]): number {
 	const [command, ...rest] = argv;
 	const options: { origin?: string; pr?: string; since?: string; cwd: string; dir: string; last?: number; json: boolean } = {
 		cwd: process.cwd(),
-		dir: join(NEST, "field-notes", "reviews"),
+		dir: join(WEAVER, "field-notes", "reviews"),
 		json: false,
 	};
 	for (let index = 0; index < rest.length; index++) {
@@ -694,18 +694,18 @@ function main(argv: string[]): number {
 		else if (arg === "--last") options.last = Number(value());
 		else if (arg === "--json") options.json = true;
 		else {
-			console.error(`nest-review.ts: unknown argument ${arg}\n${USAGE}`);
+			console.error(`weaver-review.ts: unknown argument ${arg}\n${USAGE}`);
 			return 2;
 		}
 	}
 	if (options.since !== undefined && Number.isNaN(Date.parse(options.since))) {
-		console.error(`nest-review.ts: --since expects a date, e.g. 2026-11-20T09:30, got ${options.since}`);
+		console.error(`weaver-review.ts: --since expects a date, e.g. 2026-11-20T09:30, got ${options.since}`);
 		return 2;
 	}
 	if (command === "collect") {
-		const origin = options.origin ?? "nest";
-		if (origin !== "nest" && origin !== "cursor") {
-			console.error(`nest-review.ts: --from expects nest or cursor, got ${origin}`);
+		const origin = options.origin ?? "weaver";
+		if (origin !== "weaver" && origin !== "cursor") {
+			console.error(`weaver-review.ts: --from expects weaver or cursor, got ${origin}`);
 			return 2;
 		}
 		const facts = collect({ ...options, origin, originDefault: options.origin === undefined });
@@ -715,7 +715,7 @@ function main(argv: string[]): number {
 	}
 	if (command === "patterns") {
 		if (options.last !== undefined && !(Number.isInteger(options.last) && options.last > 0)) {
-			console.error("nest-review.ts: --last expects a positive whole number");
+			console.error("weaver-review.ts: --last expects a positive whole number");
 			return 2;
 		}
 		const parsed = reviewFiles(options.dir).map((file) => parseRecords(readFileSync(file, "utf-8"), file));

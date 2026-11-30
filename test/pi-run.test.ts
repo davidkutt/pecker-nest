@@ -12,8 +12,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
-const NEST = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PI_RUN = join(NEST, "docker/pi-run.sh");
+const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PI_RUN = join(WEAVER, "docker/pi-run.sh");
 const CONTAINER_KEY = "sk-or-container-key";
 const KEYCHAIN_KEY = "sk-or-keychain-key";
 const INTERACTIVE_KEY = "sk-or-interactive-key";
@@ -64,13 +64,13 @@ interface Run {
 	securityCalls: string;
 }
 
-/** HEAD of this checkout: what the image's nest.commit label has to equal. */
-const HEAD = spawnSync("git", ["-C", NEST, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim();
+/** HEAD of this checkout: what the image's weaver.commit label has to equal. */
+const HEAD = spawnSync("git", ["-C", WEAVER, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim();
 /** Labels of an image that scripts/build-image.sh built from HEAD with a clean working tree. */
 const FRESH = `${HEAD}|0`;
 
 function piRun(env: Record<string, string>): Run {
-	const dir = mkdtempSync(join(tmpdir(), "nest-pi-run-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-pi-run-"));
 	dirs.push(dir);
 	const bin = join(dir, "bin");
 	const repo = join(dir, "repo");
@@ -103,7 +103,7 @@ function piRun(env: Record<string, string>): Run {
 	};
 }
 
-const keychain = { STUB_KEYCHAIN_SERVICE: "pecker-nest-container-key", STUB_KEYCHAIN_KEY: KEYCHAIN_KEY };
+const keychain = { STUB_KEYCHAIN_SERVICE: "weaver-container-key", STUB_KEYCHAIN_KEY: KEYCHAIN_KEY };
 
 function assertNoLeak(run: Run) {
 	for (const key of [CONTAINER_KEY, KEYCHAIN_KEY, INTERACTIVE_KEY]) {
@@ -122,11 +122,11 @@ describe("docker/pi-run.sh container key", () => {
 		assertNoLeak(run);
 	});
 
-	it("reads the Keychain item pecker-nest-container-key when the variable is not set", () => {
+	it("reads the Keychain item weaver-container-key when the variable is not set", () => {
 		const run = piRun({ OPENROUTER_API_KEY: INTERACTIVE_KEY, ...keychain });
 		assert.equal(run.status, 0, run.stderr);
 		assert.equal(run.dockerKey, KEYCHAIN_KEY, "the Keychain key wins over an exported interactive key");
-		assert.equal(run.securityCalls.trim(), `find-generic-password -a ${userInfo().username} -s pecker-nest-container-key -w`);
+		assert.equal(run.securityCalls.trim(), `find-generic-password -a ${userInfo().username} -s weaver-container-key -w`);
 		assert.doesNotMatch(run.stderr, /warning/);
 		assertNoLeak(run);
 	});
@@ -150,7 +150,7 @@ describe("docker/pi-run.sh container key", () => {
 		const run = piRun({ OPENROUTER_API_KEY: INTERACTIVE_KEY });
 		assert.equal(run.status, 64);
 		assert.equal(run.dockerKey, undefined, "docker is not started");
-		assert.match(run.stderr, /security add-generic-password -U -a "[^"]+" -s pecker-nest-container-key -w/);
+		assert.match(run.stderr, /security add-generic-password -U -a "[^"]+" -s weaver-container-key -w/);
 		assert.match(run.stderr, /OPENROUTER_API_KEY is set but not used/);
 		assert.match(run.stderr, /PI_RUN_ALLOW_INTERACTIVE_KEY=1/);
 		assert.ok(!run.stderr.includes(INTERACTIVE_KEY) && !run.stdout.includes(INTERACTIVE_KEY), "the key is never printed");
@@ -171,7 +171,7 @@ describe("docker/pi-run.sh stale image", () => {
 	const key = { PI_RUN_OPENROUTER_API_KEY: CONTAINER_KEY };
 	const started = (run: Run) => run.dockerKey !== undefined;
 
-	it("runs an image whose nest.commit label is the repo's HEAD", () => {
+	it("runs an image whose weaver.commit label is the repo's HEAD", () => {
 		const run = piRun({ ...key, STUB_IMAGE_LABELS: FRESH });
 		assert.equal(run.status, 0, run.stderr);
 		assert.ok(started(run));
@@ -182,7 +182,7 @@ describe("docker/pi-run.sh stale image", () => {
 		const run = piRun({ ...key, STUB_IMAGE_LABELS: "0123456789abcdef0123456789abcdef01234567|0" });
 		assert.equal(run.status, 65);
 		assert.ok(!started(run), "docker run is not started");
-		assert.match(run.stderr, new RegExp(`image pecker-nest-pi is stale: it was built from 0123456, the repo is at ${HEAD.slice(0, 7)}`));
+		assert.match(run.stderr, new RegExp(`image weaver-pi is stale: it was built from 0123456, the repo is at ${HEAD.slice(0, 7)}`));
 		assert.match(run.stderr, /Build it again: .*\/scripts\/build-image\.sh/);
 		assert.match(run.stderr, /PI_RUN_ALLOW_STALE_IMAGE=1/);
 	});
@@ -191,7 +191,7 @@ describe("docker/pi-run.sh stale image", () => {
 		const run = piRun({ ...key, STUB_IMAGE_LABELS: `${HEAD}|1` });
 		assert.equal(run.status, 65);
 		assert.ok(!started(run));
-		assert.match(run.stderr, /uncommitted changes \(nest\.dirty=1\)/);
+		assert.match(run.stderr, /uncommitted changes \(weaver\.dirty=1\)/);
 	});
 
 	it("stops for an image without the label, as plain docker build leaves it", () => {
@@ -199,7 +199,7 @@ describe("docker/pi-run.sh stale image", () => {
 			const run = piRun({ ...key, STUB_IMAGE_LABELS: labels });
 			assert.equal(run.status, 65, labels);
 			assert.ok(!started(run));
-			assert.match(run.stderr, /has no nest\.commit label/);
+			assert.match(run.stderr, /has no weaver\.commit label/);
 		}
 	});
 
@@ -208,7 +208,7 @@ describe("docker/pi-run.sh stale image", () => {
 			const run = piRun({ ...key, STUB_IMAGE_LABELS: labels, PI_RUN_ALLOW_STALE_IMAGE: "1" });
 			assert.equal(run.status, 0, run.stderr);
 			assert.ok(started(run), labels);
-			assert.match(run.stderr, /warning: PI_RUN_ALLOW_STALE_IMAGE=1: running image pecker-nest-pi although/);
+			assert.match(run.stderr, /warning: PI_RUN_ALLOW_STALE_IMAGE=1: running image weaver-pi although/);
 		}
 		const run = piRun({ ...key, STUB_IMAGE_LABELS: `${HEAD}|1`, PI_RUN_ALLOW_STALE_IMAGE: "yes" });
 		assert.equal(run.status, 65);
@@ -218,7 +218,7 @@ describe("docker/pi-run.sh stale image", () => {
 		const run = piRun({ ...key, PI_RUN_ALLOW_STALE_IMAGE: "1", STUB_NO_IMAGE: "1" });
 		assert.equal(run.status, 65);
 		assert.ok(!started(run), "docker run would try to pull the name from a registry");
-		assert.match(run.stderr, /image pecker-nest-pi not found .*Build it: .*\/scripts\/build-image\.sh/);
+		assert.match(run.stderr, /image weaver-pi not found .*Build it: .*\/scripts\/build-image\.sh/);
 	});
 
 	it("checks the key before the image, so a missing key is reported first", () => {
@@ -232,13 +232,13 @@ describe("scripts/build-image.sh", () => {
 	function scratchRepo() {
 		// The script names its own directory with `pwd -P`; on macOS tmpdir() is under /var, a symlink
 		// to /private/var, so compare against the resolved path.
-		const dir = realpathSync(mkdtempSync(join(tmpdir(), "nest-build-image-")));
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "weaver-build-image-")));
 		dirs.push(dir);
 		const repo = join(dir, "repo");
 		mkdirSync(join(repo, "scripts"), { recursive: true });
 		mkdirSync(join(repo, "docker"));
 		mkdirSync(join(dir, "bin"));
-		copyFileSync(join(NEST, "scripts/build-image.sh"), join(repo, "scripts/build-image.sh"));
+		copyFileSync(join(WEAVER, "scripts/build-image.sh"), join(repo, "scripts/build-image.sh"));
 		chmodSync(join(repo, "scripts/build-image.sh"), 0o755);
 		writeFileSync(join(repo, "docker/Dockerfile.pi"), "FROM scratch\n");
 		writeFileSync(join(dir, "bin/docker"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "$STUB_DIR/docker-args"\n`);
@@ -258,41 +258,41 @@ describe("scripts/build-image.sh", () => {
 		return { repo, head: git("rev-parse", "HEAD").stdout.trim(), build };
 	}
 
-	it("labels the image with HEAD and nest.dirty=0 for a clean working tree", () => {
+	it("labels the image with HEAD and weaver.dirty=0 for a clean working tree", () => {
 		const { repo, head, build } = scratchRepo();
 		const result = build();
 		assert.equal(result.status, 0, result.stderr);
 		assert.deepEqual(result.args, [
 			"build",
 			"-t",
-			"pecker-nest-pi",
+			"weaver-pi",
 			"-f",
 			join(repo, "docker/Dockerfile.pi"),
 			"--label",
-			`nest.commit=${head}`,
+			`weaver.commit=${head}`,
 			"--label",
-			"nest.dirty=0",
+			"weaver.dirty=0",
 			repo,
 		]);
 		assert.equal(result.stderr, "");
 	});
 
-	it("labels nest.dirty=1 and warns when the working tree has uncommitted changes", () => {
+	it("labels weaver.dirty=1 and warns when the working tree has uncommitted changes", () => {
 		const dirty = scratchRepo();
 		writeFileSync(join(dirty.repo, "docker/Dockerfile.pi"), "FROM scratch\n# changed\n");
 		const result = dirty.build();
 		assert.equal(result.status, 0, result.stderr);
-		assert.ok(result.args.includes(`nest.commit=${dirty.head}`));
-		assert.ok(result.args.includes("nest.dirty=1"));
+		assert.ok(result.args.includes(`weaver.commit=${dirty.head}`));
+		assert.ok(result.args.includes("weaver.dirty=1"));
 		assert.match(result.stderr, /warning: the working tree has uncommitted changes/);
 		assert.match(result.stderr, /M docker\/Dockerfile\.pi/);
 	});
 
 	it("honours PI_IMAGE and passes extra arguments to docker build", () => {
 		const { repo, build } = scratchRepo();
-		const result = build({ PI_IMAGE: "nest-test" }, "--no-cache");
+		const result = build({ PI_IMAGE: "weaver-test" }, "--no-cache");
 		assert.equal(result.status, 0, result.stderr);
-		assert.equal(result.args[2], "nest-test");
+		assert.equal(result.args[2], "weaver-test");
 		assert.deepEqual(result.args.slice(-2), ["--no-cache", repo]);
 	});
 });

@@ -5,7 +5,7 @@
  * format. A payload the hook cannot read is blocked: these hooks fail closed.
  *
  * Cursor hands the agent `user_message`, not `agent_message`, on a deny (C2), so both carry the
- * whole reason. `git push` is denied like everything else nest blocks: under Auto-review an `ask`
+ * whole reason. `git push` is denied like everything else weaver blocks: under Auto-review an `ask`
  * from a hook can run without asking (X1), and the hook cannot see the run mode.
  */
 
@@ -42,9 +42,9 @@ export const PRE_TOOL_USE_MATCHER = [...SHELL_TOOLS, ...READ_TOOLS, ...SEARCH_TO
 
 export const ALLOW = { permission: "allow" } as const;
 
-/** The block text the agent and David see: nest's wording, without Pi's `!<command>`. */
+/** The block text the agent and David see: weaver's wording, without Pi's `!<command>`. */
 export function blockText(reason: string): string {
-	return `Blocked by pecker-nest: ${reason}. Do not try to work around this block. Tell the user what you wanted to do and why; they can do it themselves.`;
+	return `Blocked by weaver: ${reason}. Do not try to work around this block. Tell the user what you wanted to do and why; they can do it themselves.`;
 }
 
 export function denyAnswer(reason: string, withAgentMessage = true): Record<string, unknown> {
@@ -57,7 +57,7 @@ const allowed = (rule = "allowed", repo?: string, path?: string): Verdict => ({ 
 /** A shell command against the rules of every workspace root: a command can reach any of them. */
 export function shellVerdict(command: string, roots: readonly string[], context: AdapterContext): Verdict {
 	if (!command.trim()) return allowed("empty");
-	const script = harnessScriptReason(command, { nestDir: context.nestDir, cwd: roots[0] ?? context.home, home: context.home, caseInsensitive: caseInsensitive(context) });
+	const script = harnessScriptReason(command, { weaverDir: context.weaverDir, cwd: roots[0] ?? context.home, home: context.home, caseInsensitive: caseInsensitive(context) });
 	if (script) return { reason: script, rule: ruleOf(script) };
 	for (const root of roots.length ? roots : [undefined]) {
 		const resolved = policyFor(root, context);
@@ -78,7 +78,7 @@ export function writeVerdict(path: string, roots: readonly string[], context: Ad
 }
 
 /**
- * A read of one path. As in nest, an invalid `.pi/protect.json` blocks writes and commands but
+ * A read of one path. As in weaver, an invalid `.pi/protect.json` blocks writes and commands but
  * not reads.
  */
 export function readVerdict(path: string, roots: readonly string[], context: AdapterContext): Verdict {

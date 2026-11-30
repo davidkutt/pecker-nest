@@ -1,4 +1,4 @@
-# Task: follow-up to the review of the Cursor adapter (pecker-nest #13)
+# Task: follow-up to the review of the Cursor adapter (weaver #13)
 
 Written by the planning chat on 18 November 2026 in German against `main` at `c523da9` (merge of #13); committed here in English, as AGENTS.md asks for `docs/tasks/`. Branch `fix/cursor-adapter-review`. Everything goes into one pull request.
 
@@ -20,7 +20,7 @@ So these paths get through:
 
 - `~/.CURSOR/hooks.json`
 - `<repo>/.Cursor/hooks.json`, as a project hook outside the sandbox
-- `~/DEV/PECKER-NEST/...`
+- `~/DEV/WEAVER/...`
 - `.PI/gate.json` and `.ENV`
 
 On Linux, `writeVerdict("/…/repo/.Cursor/hooks.json")` shows ALLOW today.
@@ -85,7 +85,7 @@ To change in `runCheckCommand`: extend the environment of the check command so t
 - `GIT_SSH_COMMAND=false`
 - remove `SSH_AUTH_SOCK`
 - `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=credential.helper`, `GIT_CONFIG_VALUE_0=` (an empty value resets osxkeychain)
-- `GH_TOKEN=pecker-nest-gate-no-token`, and remove `GITHUB_TOKEN`
+- `GH_TOKEN=weaver-gate-no-token`, and remove `GITHUB_TOKEN`
 - Take over a `GIT_CONFIG_COUNT` the user already has and append after it.
 
 Further:
@@ -111,7 +111,7 @@ To change:
 
 ## Not in this pull request
 
-Whether pecker-nest itself belongs to the harness in Cursor is David's decision (see v1-notes). Change nothing about it. Only as a note in v1-notes: a Cursor `/worktree` of pecker-nest lies under `~/.cursor/worktrees/` and is writable already today. The hooks keep running from `~/dev/pecker-nest`. That way nest can be developed further in Cursor after 06.12. without opening the harness.
+Whether weaver itself belongs to the harness in Cursor is David's decision (see v1-notes). Change nothing about it. Only as a note in v1-notes: a Cursor `/worktree` of weaver lies under `~/.cursor/worktrees/` and is writable already today. The hooks keep running from `~/dev/weaver`. That way weaver can be developed further in Cursor after 06.12. without opening the harness.
 
 ## At the end
 

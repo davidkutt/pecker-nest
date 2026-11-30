@@ -1,5 +1,5 @@
 /**
- * The trust list of the quality gate in Cursor: `~/.config/pecker-nest/cursor-trusted`, one
+ * The trust list of the quality gate in Cursor: `~/.config/weaver/cursor-trusted`, one
  * absolute repository root per line, written by scripts/cursor-trust.sh. The gate runs a command
  * from the repository with David's rights, so it runs only in listed repositories. The safety
  * hooks apply everywhere.

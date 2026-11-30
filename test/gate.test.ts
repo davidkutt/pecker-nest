@@ -9,7 +9,7 @@ import { changedPaths, parsePorcelainZ, snapshotKey, takeSnapshot } from "../ext
 
 const dirs: string[] = [];
 function tempDir(): string {
-	const dir = mkdtempSync(join(tmpdir(), "nest-gate-"));
+	const dir = mkdtempSync(join(tmpdir(), "weaver-gate-"));
 	dirs.push(dir);
 	return dir;
 }

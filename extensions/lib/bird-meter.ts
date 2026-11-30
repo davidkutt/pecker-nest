@@ -10,7 +10,7 @@ import type { BirdColor, Outcome, Paint } from "./bird.ts";
  * Pi 1.5.0 compacts a request the router sends on when
  *   contextTokens > routedModel.contextWindow - reserveTokens(selected model)
  * (agent-session.js, `_exceedsCompactionThreshold`): the routed model's window, the selected
- * model's settings. With nest's 800k reserve and a 1,048,576 window that is 248,576 tokens.
+ * model's settings. With weaver's 800k reserve and a 1,048,576 window that is 248,576 tokens.
  */
 
 // ---------------------------------------------------------------- compaction point

@@ -50,8 +50,8 @@ describe("resolveKey", () => {
 			asked.push(service);
 			return "sk-keychain\n";
 		});
-		assert.deepEqual(result, { key: "sk-keychain", source: "Keychain item pecker-nest-container-key" });
-		assert.deepEqual(asked, ["pecker-nest-container-key"]);
+		assert.deepEqual(result, { key: "sk-keychain", source: "Keychain item weaver-container-key" });
+		assert.deepEqual(asked, ["weaver-container-key"]);
 		assert.deepEqual(resolveKey({ PI_RUN_KEYCHAIN_SERVICE: "other" }, (service) => (service === "other" ? "sk-other" : undefined)), {
 			key: "sk-other",
 			source: "Keychain item other",
@@ -65,7 +65,7 @@ describe("resolveKey", () => {
 		assert.ok(!result.error.includes("sk-interactive"), "the key is not printed");
 		const none = resolveKey({}, noKeychain);
 		assert.ok("error" in none);
-		assert.match(none.error, /security add-generic-password -U -a "\$USER" -s pecker-nest-container-key -w/);
+		assert.match(none.error, /security add-generic-password -U -a "\$USER" -s weaver-container-key -w/);
 		assert.doesNotMatch(none.error, /OPENROUTER_API_KEY is set/);
 	});
 });
@@ -262,7 +262,7 @@ describe("thinkingVariants", () => {
 
 const REPORT: ProbeReport = {
 	startedAt: "2026-11-10T12:00:00.000Z",
-	keySource: "Keychain item pecker-nest-container-key",
+	keySource: "Keychain item weaver-container-key",
 	baseUrl: "https://openrouter.ai/api/v1",
 	routing: ROUTING,
 	maxTokens: 1024,
@@ -317,7 +317,7 @@ describe("renderReport", () => {
 
 	it("starts with the key source, the routing block and the cost OpenRouter reported", () => {
 		assert.match(markdown, /^# OpenRouter probe 2026-11-10T12:00:00\.000Z\n/);
-		assert.match(markdown, /- Key: Keychain item pecker-nest-container-key\n/);
+		assert.match(markdown, /- Key: Keychain item weaver-container-key\n/);
 		assert.match(markdown, /sent as `provider`: `\{"zdr":true,"data_collection":"deny","require_parameters":true\}`/);
 		assert.deepEqual(totalCost(REPORT), { reported: 0.00035 + 0.00009 + 0.004 + 0.002, estimated: 0.0021, calls: 7 });
 		assert.match(markdown, /- Cost: \$0\.0064 reported by OpenRouter for 7 chat request\(s\) plus about \$0\.0021 estimated by Pi/);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs one headless Pi task in the pecker-nest container against a repository.
+# Runs one headless Pi task in the weaver container against a repository.
 #
 #   docker/pi-run.sh [-C <repo>] "<task>"
 #
@@ -15,19 +15,19 @@
 # OPENROUTER_API_KEY, through the environment only:
 #   1. PI_RUN_OPENROUTER_API_KEY
 #   2. the macOS Keychain item (wherever the `security` tool exists):
-#        security find-generic-password -a "$USER" -s pecker-nest-container-key -w
+#        security find-generic-password -a "$USER" -s weaver-container-key -w
 #      Store it once with (asks for the key, so it stays out of the shell history):
-#        security add-generic-password -U -a "$USER" -s pecker-nest-container-key -w
+#        security add-generic-password -U -a "$USER" -s weaver-container-key -w
 #   3. OPENROUTER_API_KEY, only with PI_RUN_ALLOW_INTERACTIVE_KEY=1
 # Without a key the script exits 64. It never uses the interactive key on its own.
 #
 # Environment:
 #   PI_RUN_OPENROUTER_API_KEY     the container key, see above
-#   PI_RUN_KEYCHAIN_SERVICE       Keychain service name (default: pecker-nest-container-key)
+#   PI_RUN_KEYCHAIN_SERVICE       Keychain service name (default: weaver-container-key)
 #   PI_RUN_ALLOW_INTERACTIVE_KEY  1 lets the run spend OPENROUTER_API_KEY (no credit limit)
 #   PI_RUN_ALLOW_STALE_IMAGE      1 runs an image that was not built from the repo's HEAD
-#   PI_IMAGE           image name (default: pecker-nest-pi)
-#   PI_RUN_LOG_DIR     where logs go (default: <pecker-nest>/runs)
+#   PI_IMAGE           image name (default: weaver-pi)
+#   PI_RUN_LOG_DIR     where logs go (default: <weaver>/runs)
 #   PI_RUN_SETUP       setup command instead of the lockfile default; empty skips setup
 #   PI_RUN_PASS_ENV    space-separated extra variable names to forward, e.g. "KB_TOKEN"
 #   PI_RUN_DOCKER_ARGS extra `docker run` arguments, word-split, e.g. "--network host"
@@ -36,8 +36,8 @@
 # model refresh and gate output between `=== setup` / `=== models` / `=== gate` marker lines).
 #
 # The image holds a copy of this repo (gates, router, settings). Before the run starts, the image's
-# nest.commit label (set by scripts/build-image.sh) must equal the repo's HEAD; a mismatch, a
-# missing label or nest.dirty=1 stops the run with the rebuild command.
+# weaver.commit label (set by scripts/build-image.sh) must equal the repo's HEAD; a mismatch, a
+# missing label or weaver.dirty=1 stops the run with the rebuild command.
 #
 # Exit code: Pi's exit code if it failed, 3 if setup failed, 2 if the gate is red, 64 for a wrong
 # call or a missing key, 65 for a missing or stale image, else 0.
@@ -59,7 +59,7 @@ task="$*"
 [[ -n "$task" ]] || usage
 
 # The container key. Never printed, never logged, never on a command line.
-keychain_service="${PI_RUN_KEYCHAIN_SERVICE:-pecker-nest-container-key}"
+keychain_service="${PI_RUN_KEYCHAIN_SERVICE:-weaver-container-key}"
 keychain_user="${USER:-$(id -un)}"
 key="${PI_RUN_OPENROUTER_API_KEY:-}"
 if [[ -z "$key" ]] && command -v security >/dev/null 2>&1; then
@@ -83,27 +83,27 @@ if [[ -z "$key" ]]; then
   exit 64
 fi
 
-image="${PI_IMAGE:-pecker-nest-pi}"
-nest_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+image="${PI_IMAGE:-weaver-pi}"
+weaver_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 # A stale image runs old gates and old routing without any sign, so it does not run at all.
-rebuild="$nest_dir/scripts/build-image.sh"
-if ! labels="$(docker image inspect --format '{{ index .Config.Labels "nest.commit" }}|{{ index .Config.Labels "nest.dirty" }}' "$image" 2>/dev/null)"; then
+rebuild="$weaver_dir/scripts/build-image.sh"
+if ! labels="$(docker image inspect --format '{{ index .Config.Labels "weaver.commit" }}|{{ index .Config.Labels "weaver.dirty" }}' "$image" 2>/dev/null)"; then
   echo "error: image $image not found (or Docker is not running). Build it: $rebuild" >&2
   exit 65
 fi
 image_commit="${labels%%|*}"
 image_dirty="${labels#*|}"
-head_commit="$(git -C "$nest_dir" rev-parse HEAD 2>/dev/null || true)"
+head_commit="$(git -C "$weaver_dir" rev-parse HEAD 2>/dev/null || true)"
 stale=""
 if [[ -z "$image_commit" || "$image_commit" == "<no value>" ]]; then
-  stale="it has no nest.commit label (built with plain docker build)"
+  stale="it has no weaver.commit label (built with plain docker build)"
 elif [[ -z "$head_commit" ]]; then
-  stale="the commit of $nest_dir cannot be read"
+  stale="the commit of $weaver_dir cannot be read"
 elif [[ "$image_commit" != "$head_commit" ]]; then
   stale="it was built from ${image_commit:0:7}, the repo is at ${head_commit:0:7}"
 elif [[ "$image_dirty" != 0 ]]; then
-  stale="it was built from a working tree with uncommitted changes (nest.dirty=$image_dirty)"
+  stale="it was built from a working tree with uncommitted changes (weaver.dirty=$image_dirty)"
 fi
 if [[ -n "$stale" ]]; then
   if [[ "${PI_RUN_ALLOW_STALE_IMAGE:-}" == 1 ]]; then
@@ -116,17 +116,17 @@ if [[ -n "$stale" ]]; then
     } >&2
     exit 65
   fi
-elif [[ -n "$(git -C "$nest_dir" status --porcelain 2>/dev/null)" ]]; then
-  echo "note: $nest_dir has uncommitted changes that are not in image $image" >&2
+elif [[ -n "$(git -C "$weaver_dir" status --porcelain 2>/dev/null)" ]]; then
+  echo "note: $weaver_dir has uncommitted changes that are not in image $image" >&2
 fi
-log_dir="${PI_RUN_LOG_DIR:-$nest_dir/runs}"
+log_dir="${PI_RUN_LOG_DIR:-$weaver_dir/runs}"
 run_id="$(date +%Y%m%d-%H%M%S)-$(basename "$repo")"
 mkdir -p "$log_dir"
 
 env_args=(-e OPENROUTER_API_KEY)
 [[ -n "${PI_RUN_SETUP+set}" ]] && env_args+=(-e PI_RUN_SETUP)
 for name in ${PI_RUN_PASS_ENV:-}; do env_args+=(-e "$name"); done
-mounts=(-v "$repo:/workspace" -v pecker-nest-sessions:/sessions)
+mounts=(-v "$repo:/workspace" -v weaver-sessions:/sessions)
 # An anonymous volume masks the host's node_modules (built for another OS) inside the container.
 [[ -f "$repo/package.json" ]] && mounts+=(-v /workspace/node_modules)
 
@@ -140,7 +140,7 @@ set +e
 # The key reaches docker through its environment, not its command line.
 # shellcheck disable=SC2086 # PI_RUN_DOCKER_ARGS is split into words on purpose.
 OPENROUTER_API_KEY="$key" docker run --rm ${user_args[@]+"${user_args[@]}"} "${mounts[@]}" "${env_args[@]}" --add-host=host.docker.internal:host-gateway ${PI_RUN_DOCKER_ARGS:-} \
-  --entrypoint /home/node/dev/pecker-nest/docker/task.sh "$image" "$task" \
+  --entrypoint /home/node/dev/weaver/docker/task.sh "$image" "$task" \
   >"$log_dir/$run_id.jsonl" 2>"$log_dir/$run_id.stderr.log"
 status=$?
 set -e

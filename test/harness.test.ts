@@ -16,23 +16,23 @@ import { bashCommandReason, type PathPolicy, protectedPathReason, protectedReadR
 const same = (path: string) => path;
 
 describe("harnessDirs", () => {
-	it("is nest's three directories, as safety-gate.ts had them, and ~/.agents, whose skills Pi and Cursor load", () => {
-		assert.deepEqual(harnessDirs({ nestDir: "/n", home: "/h", env: {}, canonical: same }), ["/n", "/h/.pi/agent", "/h/.claude", "/h/.agents"]);
-		assert.deepEqual(harnessDirs({ nestDir: "/n", home: "/h", env: { PI_CODING_AGENT_DIR: "/pi", CLAUDE_CONFIG_DIR: "/cc" }, canonical: same }), ["/n", "/pi", "/cc", "/h/.agents"]);
-		const pi: PathPolicy = { cwd: "/r", write: [], read: [], harnessDirs: harnessDirs({ nestDir: "/n", home: "/h", env: {}, canonical: same }) };
+	it("is weaver's three directories, as safety-gate.ts had them, and ~/.agents, whose skills Pi and Cursor load", () => {
+		assert.deepEqual(harnessDirs({ weaverDir: "/n", home: "/h", env: {}, canonical: same }), ["/n", "/h/.pi/agent", "/h/.claude", "/h/.agents"]);
+		assert.deepEqual(harnessDirs({ weaverDir: "/n", home: "/h", env: { PI_CODING_AGENT_DIR: "/pi", CLAUDE_CONFIG_DIR: "/cc" }, canonical: same }), ["/n", "/pi", "/cc", "/h/.agents"]);
+		const pi: PathPolicy = { cwd: "/r", write: [], read: [], harnessDirs: harnessDirs({ weaverDir: "/n", home: "/h", env: {}, canonical: same }) };
 		assert.equal(protectedPathReason("/h/.agents/skills/x/SKILL.md", pi), "/h/.agents/skills/x/SKILL.md is part of the agent harness (/h/.agents); change the harness outside pi");
 		assert.equal(protectedPathReason("/r/.agents/skills/x/SKILL.md", pi), undefined, "a repository's own skills are not the harness");
 	});
 
 	it("adds Cursor's user directory and the adapter's config and state for Cursor, minus the worktrees", () => {
-		assert.deepEqual(cursorHarnessDirs({ nestDir: "/n", home: "/h", env: {}, canonical: same }), [
+		assert.deepEqual(cursorHarnessDirs({ weaverDir: "/n", home: "/h", env: {}, canonical: same }), [
 			"/n",
 			"/h/.pi/agent",
 			"/h/.claude",
 			"/h/.agents",
 			"/h/.cursor",
-			"/h/.config/pecker-nest",
-			"/h/.local/state/pecker-nest",
+			"/h/.config/weaver",
+			"/h/.local/state/weaver",
 		]);
 		assert.deepEqual(cursorHarnessExceptions({ home: "/h", canonical: same }), ["/h/.cursor/worktrees"]);
 	});
@@ -116,10 +116,10 @@ describe("PathPolicy.caseInsensitive (APFS on macOS)", () => {
 });
 
 describe("harnessScriptReason", () => {
-	const options = { nestDir: "/h/dev/pecker-nest", cwd: "/r", home: "/h", canonical: same };
+	const options = { weaverDir: "/h/dev/weaver", cwd: "/r", home: "/h", canonical: same };
 
 	it("ignores case when asked, as on macOS", () => {
-		for (const command of ["~/DEV/PECKER-NEST/scripts/LINK.sh --cursor-capture", "/H/dev/pecker-nest/Scripts/link.sh", "scripts/Cursor-Trust.SH add ."]) {
+		for (const command of ["~/DEV/WEAVER/scripts/LINK.sh --cursor-capture", "/H/dev/weaver/Scripts/link.sh", "scripts/Cursor-Trust.SH add ."]) {
 			assert.match(harnessScriptReason(command, { ...options, caseInsensitive: true }) ?? "", /installs or configures the agent harness/, command);
 			assert.equal(harnessScriptReason(command, options), undefined, command);
 		}
@@ -127,10 +127,10 @@ describe("harnessScriptReason", () => {
 
 	it("blocks link.sh of this checkout and cursor-trust.sh anywhere", () => {
 		for (const command of [
-			"/h/dev/pecker-nest/scripts/link.sh --cursor-capture",
-			"~/dev/pecker-nest/scripts/link.sh",
-			"bash $HOME/dev/pecker-nest/scripts/link.sh --cursor",
-			"cd /x && ../h/dev/pecker-nest/scripts/cursor-trust.sh add .",
+			"/h/dev/weaver/scripts/link.sh --cursor-capture",
+			"~/dev/weaver/scripts/link.sh",
+			"bash $HOME/dev/weaver/scripts/link.sh --cursor",
+			"cd /x && ../h/dev/weaver/scripts/cursor-trust.sh add .",
 			"scripts/cursor-trust.sh add /r",
 		]) {
 			assert.match(harnessScriptReason(command, options) ?? "", /installs or configures the agent harness; the user runs it$/, command);
@@ -140,7 +140,7 @@ describe("harnessScriptReason", () => {
 	it("lets other scripts named link.sh through", () => {
 		assert.equal(harnessScriptReason("./scripts/link.sh", options), undefined);
 		assert.equal(harnessScriptReason("npm run link", options), undefined);
-		assert.equal(harnessScriptReason("scripts/link.sh", { ...options, cwd: "/h/dev/pecker-nest" }) !== undefined, true, "relative to the checkout it is the harness script");
+		assert.equal(harnessScriptReason("scripts/link.sh", { ...options, cwd: "/h/dev/weaver" }) !== undefined, true, "relative to the checkout it is the harness script");
 	});
 });
 

@@ -2,9 +2,9 @@
   "mcpServers": {
     "kb": {
       "url": "http://localhost:8000/mcp",
-      "description": "David's knowledge base (grove): his Markdown notes and saved web pages. Runs only on his Mac and is not always up.",
+      "description": "David's knowledge base (granary): his Markdown notes and saved web pages. Runs only on his Mac and is not always up.",
       "oauth": {
-        "clientId": "https://davidkutt.github.io/pecker-nest/oauth/pi-client.json",
+        "clientId": "https://davidkutt.github.io/weaver-coding-agent/oauth/pi-client.json",
         "scope": "kb:read offline_access"
       },
       "exposure": "deferred",

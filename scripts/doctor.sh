@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tells you whether this machine is ready for nest: tools, links, credentials, models.
+# Tells you whether this machine is ready for weaver: tools, links, credentials, models.
 #
 #   scripts/doctor.sh                 check the machine for interactive sessions
 #   scripts/doctor.sh --docker        also check what headless runs need (docker/pi-run.sh): the
 #                                     Docker daemon, the image, and the container key as a must
-#   scripts/doctor.sh --repo <path>   also check a repository nest is about to work in
+#   scripts/doctor.sh --repo <path>   also check a repository weaver is about to work in
 #   scripts/doctor.sh --cursor        also check the Cursor adapter: its links, the Node its hooks
 #                                     start (a broken one blocks every command in Cursor), the
 #                                     trust list, and what else Cursor loads from ~/.claude
@@ -47,10 +47,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-nest_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-expected_dir="$HOME/dev/pecker-nest"
-image="${PI_IMAGE:-pecker-nest-pi}"
-keychain_service="${PI_RUN_KEYCHAIN_SERVICE:-pecker-nest-container-key}"
+weaver_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+expected_dir="$HOME/dev/weaver"
+image="${PI_IMAGE:-weaver-pi}"
+keychain_service="${PI_RUN_KEYCHAIN_SERVICE:-weaver-container-key}"
 keychain_user="${USER:-$(id -un)}"
 
 fails=0
@@ -96,34 +96,34 @@ version_cmp() {
 
 # ------------------------------------------------------------------ repository
 
-if [[ "$(cd "$expected_dir" 2>/dev/null && pwd -P)" == "$nest_dir" ]]; then
-  pass "repo: pecker-nest is at $expected_dir"
+if [[ "$(cd "$expected_dir" 2>/dev/null && pwd -P)" == "$weaver_dir" ]]; then
+  pass "repo: weaver is at $expected_dir"
 else
-  fail "repo: pecker-nest is at $nest_dir, but agent/settings.json loads it from $expected_dir. Fix: move it there, or ln -s \"$nest_dir\" \"$expected_dir\""
+  fail "repo: weaver is at $weaver_dir, but agent/settings.json loads it from $expected_dir. Fix: move it there, or ln -s \"$weaver_dir\" \"$expected_dir\""
 fi
 
-agent_changes="$(git -C "$nest_dir" status --short agent/ 2>/dev/null)"
+agent_changes="$(git -C "$weaver_dir" status --short agent/ 2>/dev/null)"
 if [[ -z "$agent_changes" ]]; then
   pass "repo: agent/ has no uncommitted changes"
 else
   changed="$(echo "$agent_changes" | awk '{ print $NF }' | tr '\n' ' ')"
-  warn "repo: uncommitted changes in ${changed% } (Pi writes model switches into the linked settings.json). Fix: git -C $nest_dir checkout agent/settings.json, or commit them if they are the new default"
+  warn "repo: uncommitted changes in ${changed% } (Pi writes model switches into the linked settings.json). Fix: git -C $weaver_dir checkout agent/settings.json, or commit them if they are the new default"
 fi
 
 # ------------------------------------------------------------------ tools
 
-wanted_pi="$(sed -n 's/.*"@earendil-works\/pi-coding-agent": *"\([0-9][^"]*\)".*/\1/p' "$nest_dir/package.json" | tail -1)"
+wanted_pi="$(sed -n 's/.*"@earendil-works\/pi-coding-agent": *"\([0-9][^"]*\)".*/\1/p' "$weaver_dir/package.json" | tail -1)"
 if ! have pi; then
   fail "pi: not found on PATH. Fix: install Pi ${wanted_pi:-} (npm install -g @earendil-works/pi-coding-agent@${wanted_pi:-latest})"
 else
   pi_version="$(pi --version 2>/dev/null | tail -1)"
   if [[ -z "$wanted_pi" ]]; then
-    warn "pi: version $pi_version, but package.json names no @earendil-works/pi-coding-agent version to compare with. Fix: check devDependencies in $nest_dir/package.json"
+    warn "pi: version $pi_version, but package.json names no @earendil-works/pi-coding-agent version to compare with. Fix: check devDependencies in $weaver_dir/package.json"
   else
     case "$(version_cmp "$pi_version" "$wanted_pi")" in
       0) pass "pi: version $pi_version, as in package.json" ;;
       -1) fail "pi: version $pi_version is older than $wanted_pi in package.json. Fix: pi update" ;;
-      *) warn "pi: version $pi_version is newer than $wanted_pi, which the tests ran against. Fix: cd $nest_dir && npm ci && npm run e2e, then raise the version in package.json" ;;
+      *) warn "pi: version $pi_version is newer than $wanted_pi, which the tests ran against. Fix: cd $weaver_dir && npm ci && npm run e2e, then raise the version in package.json" ;;
     esac
   fi
 fi
@@ -158,7 +158,7 @@ fi
 # Headless runs in Docker are deferred, so the daemon and the image are checked only on request.
 docker_ok=0
 if [[ "$check_docker" != 1 ]]; then
-  skip "docker: daemon and image not checked; only headless runs (docker/pi-run.sh) need them. Include them: $nest_dir/scripts/doctor.sh --docker"
+  skip "docker: daemon and image not checked; only headless runs (docker/pi-run.sh) need them. Include them: $weaver_dir/scripts/doctor.sh --docker"
 elif ! have docker; then
   fail "docker: not found on PATH. Fix: install Docker Desktop and start it"
 elif docker info >/dev/null 2>&1; then
@@ -170,17 +170,17 @@ fi
 
 # ------------------------------------------------------------------ links
 
-if link_report="$("$nest_dir/scripts/link.sh" --check --claude 2>&1)"; then
+if link_report="$("$weaver_dir/scripts/link.sh" --check --claude 2>&1)"; then
   pass "links: agent files and Claude Code skills are linked (scripts/link.sh --check --claude)"
 else
   missing="$(echo "$link_report" | grep -c '^missing')"
   foreign="$(echo "$link_report" | grep -m 1 '^foreign' || true)"
   if [[ -n "$foreign" ]]; then
-    fail "links: ${foreign#foreign }. Fix: move it away, then $nest_dir/scripts/link.sh --claude"
+    fail "links: ${foreign#foreign }. Fix: move it away, then $weaver_dir/scripts/link.sh --claude"
   elif [[ "$missing" -gt 0 ]]; then
-    fail "links: $missing link(s) missing or pointing elsewhere. Fix: $nest_dir/scripts/link.sh --claude"
+    fail "links: $missing link(s) missing or pointing elsewhere. Fix: $weaver_dir/scripts/link.sh --claude"
   else
-    fail "links: scripts/link.sh --check --claude failed ($(echo "$link_report" | head -1)). Fix: $nest_dir/scripts/link.sh --claude"
+    fail "links: scripts/link.sh --check --claude failed ($(echo "$link_report" | head -1)). Fix: $weaver_dir/scripts/link.sh --claude"
   fi
 fi
 
@@ -224,9 +224,9 @@ fi
 
 # ------------------------------------------------------------------ knowledge base
 
-# Never a FAIL: the knowledge base (grove) runs only while David has started it, and sessions work
+# Never a FAIL: the knowledge base (granary) runs only while David has started it, and sessions work
 # without it. `pi mcp list` connects with Pi's stored sign-in, so the answer is the one a session gets.
-grove_dir="${GROVE_DIR:-$HOME/dev/pecker-grove}"
+granary_dir="${GRANARY_DIR:-$HOME/dev/granary}"
 if ! have pi || ! have node; then
   warn "knowledge base: not checked, pi or node is missing. Fix: install them, then run this again"
 else
@@ -248,19 +248,19 @@ else
     connected) pass "knowledge base: kb answers at $kb_url and Pi is signed in ($kb_tools tools)" ;;
     needs-auth) warn "knowledge base: kb answers at $kb_url, but Pi is not signed in; sessions work without it. Fix: pi mcp login kb" ;;
     disabled) warn "knowledge base: kb is switched off in Pi's mcp.json; sessions work without it. Fix: in pi, /mcp, select kb, Enable" ;;
-    missing) warn "knowledge base: Pi's mcp.json has no kb server; sessions work without it. Fix: $nest_dir/scripts/link.sh" ;;
-    failed | connecting | disconnected | closed) warn "knowledge base: kb does not answer at $kb_url (grove is not running); sessions work without it. Fix: cd $grove_dir && pnpm stack:up && pnpm dev, then /mcp reconnect kb in a Pi session that is already open" ;;
+    missing) warn "knowledge base: Pi's mcp.json has no kb server; sessions work without it. Fix: $weaver_dir/scripts/link.sh" ;;
+    failed | connecting | disconnected | closed) warn "knowledge base: kb does not answer at $kb_url (granary is not running); sessions work without it. Fix: cd $granary_dir && pnpm stack:up && pnpm dev, then /mcp reconnect kb in a Pi session that is already open" ;;
     *) warn "knowledge base: pi mcp list --json gave no readable answer. Fix: run pi mcp list and read its error" ;;
   esac
 fi
 
-# What grove should be indexing: one line per notes folder from grove's .env (scripts/kb-sources.sh,
-# which reads only NOTES_DIR and NOTES_SOURCES there). Never a FAIL either, and it works while grove
-# is down: git, gh and the network on this machine, nothing from grove.
+# What granary should be indexing: one line per notes folder from granary's .env (scripts/kb-sources.sh,
+# which reads only NOTES_DIR and NOTES_SOURCES there). Never a FAIL either, and it works while granary
+# is down: git, gh and the network on this machine, nothing from granary.
 if ! have node; then
   warn "kb sources: not checked, node is missing. Fix: brew install node"
 else
-  kb_sources="$("$nest_dir/scripts/kb-sources.sh" --json 2>/dev/null | node -e '
+  kb_sources="$("$weaver_dir/scripts/kb-sources.sh" --json 2>/dev/null | node -e '
     let text = "";
     process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => {
       const fix = (fixes) => (fixes.length ? `. Fix: ${fixes.join("; ")}` : "");
@@ -279,7 +279,7 @@ else
       }
     });' 2>/dev/null)"
   if [[ -z "$kb_sources" ]]; then
-    warn "kb sources: scripts/kb-sources.sh --json gave no answer. Fix: run $nest_dir/scripts/kb-sources.sh and read its output"
+    warn "kb sources: scripts/kb-sources.sh --json gave no answer. Fix: run $weaver_dir/scripts/kb-sources.sh and read its output"
   fi
   while IFS= read -r line; do
     case "$line" in
@@ -291,7 +291,7 @@ fi
 
 # ------------------------------------------------------------------ models
 
-logic="$nest_dir/extensions/lib/router-logic.ts"
+logic="$weaver_dir/extensions/lib/router-logic.ts"
 model_id() { sed -n "s/^export const $1 = \"\\([^\"]*\\)\";.*/\\1/p" "$logic" | head -1; }
 if have pi; then
   model_list="$(pi --list-models 2>/dev/null)"
@@ -313,22 +313,22 @@ fi
 
 # ------------------------------------------------------------------ image
 
-head_commit="$(git -C "$nest_dir" rev-parse HEAD 2>/dev/null)"
+head_commit="$(git -C "$weaver_dir" rev-parse HEAD 2>/dev/null)"
 if [[ "$check_docker" != 1 ]]; then
   : # Left out together with the daemon check above; the SKIP line there covers both.
 elif [[ "$docker_ok" != 1 ]]; then
-  fail "image: not checked, Docker is not reachable. Fix: start Docker Desktop, then $nest_dir/scripts/build-image.sh"
-elif ! labels="$(docker image inspect --format '{{ index .Config.Labels "nest.commit" }}|{{ index .Config.Labels "nest.dirty" }}' "$image" 2>/dev/null)"; then
-  fail "image: $image does not exist. Fix: $nest_dir/scripts/build-image.sh"
+  fail "image: not checked, Docker is not reachable. Fix: start Docker Desktop, then $weaver_dir/scripts/build-image.sh"
+elif ! labels="$(docker image inspect --format '{{ index .Config.Labels "weaver.commit" }}|{{ index .Config.Labels "weaver.dirty" }}' "$image" 2>/dev/null)"; then
+  fail "image: $image does not exist. Fix: $weaver_dir/scripts/build-image.sh"
 else
   image_commit="${labels%%|*}"
   image_dirty="${labels#*|}"
   if [[ -z "$image_commit" || "$image_commit" == "<no value>" ]]; then
-    fail "image: $image has no nest.commit label, so its age is unknown. Fix: $nest_dir/scripts/build-image.sh"
+    fail "image: $image has no weaver.commit label, so its age is unknown. Fix: $weaver_dir/scripts/build-image.sh"
   elif [[ "$image_commit" != "$head_commit" ]]; then
-    fail "image: $image was built from ${image_commit:0:7}, the repo is at ${head_commit:0:7}. Fix: $nest_dir/scripts/build-image.sh"
+    fail "image: $image was built from ${image_commit:0:7}, the repo is at ${head_commit:0:7}. Fix: $weaver_dir/scripts/build-image.sh"
   elif [[ "$image_dirty" != 0 ]]; then
-    fail "image: $image was built with uncommitted changes in the repo (nest.dirty=$image_dirty). Fix: commit or undo them, then $nest_dir/scripts/build-image.sh"
+    fail "image: $image was built with uncommitted changes in the repo (weaver.dirty=$image_dirty). Fix: commit or undo them, then $weaver_dir/scripts/build-image.sh"
   else
     pass "image: $image was built from HEAD (${head_commit:0:7})"
   fi
@@ -354,13 +354,13 @@ check_json() {
 
 if [[ -n "$target_repo" ]]; then
   if [[ ! -d "$target_repo" ]]; then
-    fail "target: $target_repo is not a directory. Fix: pass the repository nest will work in to --repo"
+    fail "target: $target_repo is not a directory. Fix: pass the repository weaver will work in to --repo"
   else
     target="$(cd "$target_repo" && pwd -P)"
-    check_json ".pi/protect.json" "$target/.pi/protect.json" "create $target/.pi/protect.json (example: $nest_dir/templates/undertext/protect.json)"
-    check_json ".pi/gate.json" "$target/.pi/gate.json" "cp $nest_dir/templates/gate.ts.json $target/.pi/gate.json (or gate.py.json) and set its command"
+    check_json ".pi/protect.json" "$target/.pi/protect.json" "create $target/.pi/protect.json (example: $weaver_dir/templates/undertext/protect.json)"
+    check_json ".pi/gate.json" "$target/.pi/gate.json" "cp $weaver_dir/templates/gate.ts.json $target/.pi/gate.json (or gate.py.json) and set its command"
     if [[ ! -f "$target/AGENTS.md" ]]; then
-      fail "target: AGENTS.md is missing. Fix: cp $nest_dir/templates/AGENTS.ts.md $target/AGENTS.md (or AGENTS.py.md) and fill it in"
+      fail "target: AGENTS.md is missing. Fix: cp $weaver_dir/templates/AGENTS.ts.md $target/AGENTS.md (or AGENTS.py.md) and fill it in"
     else
       todos="$(grep -c 'TODO' "$target/AGENTS.md")"
       if [[ "$todos" -gt 0 ]]; then
@@ -376,43 +376,43 @@ fi
 
 claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 if [[ "$check_cursor" == 1 ]]; then
-  cursor_report="$("$nest_dir/scripts/link.sh" --check --cursor 2>&1)"
+  cursor_report="$("$weaver_dir/scripts/link.sh" --check --cursor 2>&1)"
   cursor_lines="$(echo "$cursor_report" | grep -E '(/\.cursor/|/\.agents/|^(ok|missing) +node )' || true)"
   cursor_missing="$(echo "$cursor_lines" | grep -c '^missing' || true)"
   cursor_foreign="$(echo "$cursor_lines" | grep -m 1 '^foreign' || true)"
   if [[ -n "$cursor_foreign" ]]; then
-    fail "cursor: ${cursor_foreign#foreign }. Fix: move it away, then $nest_dir/scripts/link.sh --cursor"
+    fail "cursor: ${cursor_foreign#foreign }. Fix: move it away, then $weaver_dir/scripts/link.sh --cursor"
   elif [[ -z "$cursor_lines" ]]; then
-    fail "cursor: scripts/link.sh --check --cursor gave no answer ($(echo "$cursor_report" | head -1)). Fix: $nest_dir/scripts/link.sh --cursor"
+    fail "cursor: scripts/link.sh --check --cursor gave no answer ($(echo "$cursor_report" | head -1)). Fix: $weaver_dir/scripts/link.sh --cursor"
   elif [[ "$cursor_missing" -gt 0 ]]; then
-    fail "cursor: $cursor_missing of the adapter's links missing or out of date (hooks, reviewer subagent, skills, Node). Fix: $nest_dir/scripts/link.sh --cursor"
+    fail "cursor: $cursor_missing of the adapter's links missing or out of date (hooks, reviewer subagent, skills, Node). Fix: $weaver_dir/scripts/link.sh --cursor"
   else
     pass "cursor: hooks, reviewer subagent and skills are installed (scripts/link.sh --check --cursor)"
   fi
 
   # With failClosed, a hook that cannot start Node blocks every command, write and read in Cursor.
-  node_file="$HOME/.config/pecker-nest/cursor-node"
+  node_file="$HOME/.config/weaver/cursor-node"
   cursor_node="$(sed -n '1p' "$node_file" 2>/dev/null)"
   if [[ -z "$cursor_node" ]]; then
-    fail "cursor: no Node recorded in $node_file, so Cursor blocks every command and file access. Fix: $nest_dir/scripts/link.sh --cursor"
+    fail "cursor: no Node recorded in $node_file, so Cursor blocks every command and file access. Fix: $weaver_dir/scripts/link.sh --cursor"
   elif [[ "$cursor_node" == *fnm_multishells* ]]; then
-    fail "cursor: the recorded Node $cursor_node lies in a per-shell directory of fnm that disappears with the shell. Fix: $nest_dir/scripts/link.sh --cursor (it records the resolved path)"
+    fail "cursor: the recorded Node $cursor_node lies in a per-shell directory of fnm that disappears with the shell. Fix: $weaver_dir/scripts/link.sh --cursor (it records the resolved path)"
   elif [[ ! -x "$cursor_node" ]]; then
-    fail "cursor: the recorded Node $cursor_node is gone (a Node update or uninstall?), so Cursor blocks every command and file access. Fix: $nest_dir/scripts/link.sh --cursor"
+    fail "cursor: the recorded Node $cursor_node is gone (a Node update or uninstall?), so Cursor blocks every command and file access. Fix: $weaver_dir/scripts/link.sh --cursor"
   else
     cursor_node_version="$("$cursor_node" --version 2>/dev/null)"
     if [[ -z "$cursor_node_version" ]]; then
-      fail "cursor: the recorded Node $cursor_node does not start. Fix: $nest_dir/scripts/link.sh --cursor"
+      fail "cursor: the recorded Node $cursor_node does not start. Fix: $weaver_dir/scripts/link.sh --cursor"
     elif [[ "$(version_cmp "$cursor_node_version" 22.18.0)" == -1 ]]; then
-      fail "cursor: the recorded Node $cursor_node is ${cursor_node_version#v}, older than 22.18. Fix: install a newer Node, then $nest_dir/scripts/link.sh --cursor"
+      fail "cursor: the recorded Node $cursor_node is ${cursor_node_version#v}, older than 22.18. Fix: install a newer Node, then $weaver_dir/scripts/link.sh --cursor"
     else
       pass "cursor: the hooks start Node ${cursor_node_version#v} at $cursor_node"
     fi
   fi
 
-  trust_file="$HOME/.config/pecker-nest/cursor-trusted"
+  trust_file="$HOME/.config/weaver/cursor-trusted"
   if [[ ! -e "$trust_file" ]]; then
-    warn "cursor: no repository is trusted ($trust_file is missing), so the quality gate runs nowhere; the safety hooks apply anyway. Fix: $nest_dir/scripts/cursor-trust.sh add <repo>"
+    warn "cursor: no repository is trusted ($trust_file is missing), so the quality gate runs nowhere; the safety hooks apply anyway. Fix: $weaver_dir/scripts/cursor-trust.sh add <repo>"
   elif [[ ! -r "$trust_file" ]]; then
     fail "cursor: $trust_file is not readable, so the quality gate runs nowhere. Fix: chmod 644 $trust_file"
   else
@@ -424,9 +424,9 @@ if [[ "$check_cursor" == 1 ]]; then
       [[ -d "$entry" ]] || gone="${gone:+$gone, }$entry"
     done <"$trust_file"
     if [[ -n "$gone" ]]; then
-      warn "cursor: the trust list names repositories that do not exist: $gone. Fix: $nest_dir/scripts/cursor-trust.sh remove <path>"
+      warn "cursor: the trust list names repositories that do not exist: $gone. Fix: $weaver_dir/scripts/cursor-trust.sh remove <path>"
     elif [[ "$trusted_count" -eq 0 ]]; then
-      warn "cursor: the trust list is empty, so the quality gate runs nowhere; the safety hooks apply anyway. Fix: $nest_dir/scripts/cursor-trust.sh add <repo>"
+      warn "cursor: the trust list is empty, so the quality gate runs nowhere; the safety hooks apply anyway. Fix: $weaver_dir/scripts/cursor-trust.sh add <repo>"
     else
       pass "cursor: $trusted_count repositor$([[ "$trusted_count" -eq 1 ]] && echo y || echo ies) trusted for the quality gate (scripts/cursor-trust.sh list)"
     fi
@@ -434,7 +434,7 @@ if [[ "$check_cursor" == 1 ]]; then
 
   # Cursor also loads skills and hooks from Claude Code's directory (Third-Party Imports, on by default).
   visible=""
-  for name in nest-supervise nest-handoff nest-review; do
+  for name in weaver-supervise weaver-handoff weaver-review; do
     [[ -e "$claude_dir/skills/$name" ]] && visible="${visible:+$visible, }$name"
   done
   # "a, b, c" reads "a, b and c"

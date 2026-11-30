@@ -8,12 +8,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** This checkout: cursor/lib/ lies two levels below it. */
-export const NEST_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const WEAVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** `~/.config/pecker-nest`: the recorded Node path and the trust list. */
-export const configDir = (home: string) => join(home, ".config", "pecker-nest");
-/** `~/.local/state/pecker-nest/cursor`: the decision log and the turn snapshots. */
-export const stateDir = (home: string) => join(home, ".local", "state", "pecker-nest", "cursor");
+/** `~/.config/weaver`: the recorded Node path and the trust list. */
+export const configDir = (home: string) => join(home, ".config", "weaver");
+/** `~/.local/state/weaver/cursor`: the decision log and the turn snapshots. */
+export const stateDir = (home: string) => join(home, ".local", "state", "weaver", "cursor");
 
 export const TRUST_FILE = "cursor-trusted";
 export const NODE_FILE = "cursor-node";
@@ -33,7 +33,7 @@ export const STOP_RESERVE_SECONDS = 60;
 export interface AdapterContext {
 	home: string;
 	/** This checkout, for the harness rules. */
-	nestDir: string;
+	weaverDir: string;
 	env: NodeJS.ProcessEnv;
 	now: () => Date;
 	/** Compare paths without regard to case (lib/policy.ts: caseInsensitive); unset means on macOS. Tests set it. */
@@ -41,5 +41,5 @@ export interface AdapterContext {
 }
 
 export function defaultContext(): AdapterContext {
-	return { home: homedir(), nestDir: NEST_DIR, env: process.env, now: () => new Date() };
+	return { home: homedir(), weaverDir: WEAVER_DIR, env: process.env, now: () => new Date() };
 }

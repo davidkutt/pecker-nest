@@ -14,7 +14,7 @@
  * Every branch of a session counts: abandoned /tree branches cost money too.
  *
  * The report is offline: it reads session files and nothing else. Two sections come from entries
- * nest writes into the session, so they are empty for sessions recorded before those existed:
+ * weaver writes into the session, so they are empty for sessions recorded before those existed:
  * the upstream provider per request (extensions/provider-log.ts) and request-time fallbacks
  * (extensions/router.ts).
  */
@@ -367,7 +367,7 @@ export function addEntries(stats: Stats, entries: readonly Entry[], agent = "mai
 			const text = textOf(entry.content);
 			if (/Repair round \d+/.test(text)) stats.gate.repairs++;
 			if (/Handing back to the user/.test(text)) stats.gate.handedBack++;
-		} else if (entry.type === "custom" && entry.customType === "nest-checkpoint" && agent === "main") {
+		} else if (entry.type === "custom" && entry.customType === "weaver-checkpoint" && agent === "main") {
 			stats.checkpoints++;
 		} else if (entry.type === "compaction") {
 			stats.compactions++;
@@ -519,7 +519,7 @@ function minutes(start?: string, end?: string): number {
 
 export function renderMarkdown(report: Report): string {
 	const { stats } = report;
-	const lines: string[] = ["# nest session report", ""];
+	const lines: string[] = ["# weaver session report", ""];
 	for (const session of report.sessions) {
 		lines.push(
 			`- \`${basename(session.file)}\` in \`${session.cwd ?? "?"}\`: ${session.start ?? "?"} → ${session.end ?? "?"} (${minutes(session.start, session.end)} min), ${session.subagentRuns} subagent run(s)`,

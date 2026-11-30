@@ -1,8 +1,8 @@
 {
-  "name": "pecker-nest",
+  "name": "weaver-coding-agent",
   "version": "1.0.0",
   "private": true,
-  "description": "Versioned Pi configuration (nest V1): gates, router, skills, prompts and subagent roles for host and container",
+  "description": "Versioned Pi configuration (weaver V1): gates, router, skills, prompts and subagent roles for host and container",
   "type": "module",
   "keywords": [
     "pi-package"
@@ -20,7 +20,7 @@
     ],
     "skills": [
       "./skills",
-      "!skills/nest-*"
+      "!skills/weaver-*"
     ],
     "prompts": [
       "./prompts/*.md"

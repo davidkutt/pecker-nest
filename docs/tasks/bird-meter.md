@@ -1,12 +1,12 @@
 # Handoff: the woodpecker's context and cost meter
 
-**Repository:** `davidkutt/pecker-nest`, base `main` at `41b168d` (24 November 2026)
+**Repository:** `davidkutt/weaver-coding-agent`, base `main` at `41b168d` (24 November 2026)
 **Branch to create:** `feat/bird-meter`
 **Pi version:** `@earendil-works/pi-coding-agent` 1.5.0 (as pinned in `package.json`)
 
 ## Read first
 
-1. `AGENTS.md`: repository rules. pecker-nest is never built with nest; this session is the right place.
+1. `AGENTS.md`: repository rules. weaver is never built with weaver; this session is the right place.
 2. `docs/tasks/bird-deluxe.md`: the bird's plan and decisions (ASCII only, no sound, the bird only reads).
 3. `extensions/bird.ts` (wiring), `extensions/lib/bird.ts` (state machine, footer, session-entry helpers),
    `extensions/lib/bird-perch.ts` (the five-row perch: trunk, hole, chips, bubble), `test/bird.test.ts`,
@@ -28,7 +28,7 @@ The perch's trunk becomes a gauge for **how close the session is to auto-compact
 
 ## Why it matters
 
-nest sets `compaction.modelOverrides["router/escalate"].reserveTokens = 800000` in `agent/settings.json`. In Pi 1.5.0, a request routed by the virtual router compacts when:
+weaver sets `compaction.modelOverrides["router/escalate"].reserveTokens = 800000` in `agent/settings.json`. In Pi 1.5.0, a request routed by the virtual router compacts when:
 
 ```
 contextTokens > routedModel.contextWindow − reserveTokens(selected model = router/escalate)
@@ -188,7 +188,7 @@ The same rules as Pi's footer (`dist/modes/interactive/components/footer.js` →
 5. **Docs:**
    - `docs/tasks/bird-deluxe.md`: add a level `L1b, the meter` (short spec + decisions), and extend the "The bird still only reads" bullet.
    - `docs/RUNBOOK.md` "Entschieden": rows dated 24.11.2026 in German, in the style of the existing "Specht: …" rows. Drafts:
-     - `Specht: Meter`: Der Stamm zeigt den Kontext bis zur Kompaktierung, nicht das ganze Fenster: 10 Felder von unten, ab 70 % gelb, ab 90 % rot. Bei nest kompaktiert Pi bei Fenster minus 800k Reserve, also bei rund 249k Tokens.
+     - `Specht: Meter`: Der Stamm zeigt den Kontext bis zur Kompaktierung, nicht das ganze Fenster: 10 Felder von unten, ab 70 % gelb, ab 90 % rot. Bei weaver kompaktiert Pi bei Fenster minus 800k Reserve, also bei rund 249k Tokens.
      - `Specht: /meter`: Eigener Befehl, nicht unter `/bird`: `/meter` zeigt Kontext und Kosten, `/meter context` und `/meter cost` je eins. Funktioniert auch bei `/bird off`.
      - `Specht: Budget`: Vorerst kein Budget, nur Zahlen. Ein Tagesbudget frühestens mit den Statistiken aus L4.
      - `Specht: /compact-Hinweis`: Nach grünem Gate ab 70 % schlägt die Sprechblase `/compact` vor.
@@ -201,7 +201,7 @@ The same rules as Pi's footer (`dist/modes/interactive/components/footer.js` →
 
 New `test/bird-meter.test.ts`, plus additions to the existing tests:
 
-- **Compaction point:** override hit, fallback to `reserveTokens`, fallback to 16,384, `enabled: false`, reserve ≥ window. The nest values give 248,576.
+- **Compaction point:** override hit, fallback to `reserveTokens`, fallback to 16,384, `enabled: false`, reserve ≥ window. The weaver values give 248,576.
 - **`meterOf`:** 0, 0.69/0.70, 0.89/0.90, > 1, `null`.
 - **`gaugeCells`:**
   - the filled-cell count and bottom-up order

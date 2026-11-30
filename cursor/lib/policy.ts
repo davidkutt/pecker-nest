@@ -34,7 +34,7 @@ export function caseInsensitive(context: AdapterContext): boolean {
  */
 export function policyFor(repo: string | undefined, context: AdapterContext): PolicyResult {
 	const harness = {
-		harnessDirs: cursorHarnessDirs({ nestDir: context.nestDir, home: context.home, env: context.env }),
+		harnessDirs: cursorHarnessDirs({ weaverDir: context.weaverDir, home: context.home, env: context.env }),
 		harnessExceptions: cursorHarnessExceptions({ home: context.home }),
 		harnessFiles: CURSOR_HARNESS_FILES,
 		agent: "Cursor",

@@ -1,17 +1,17 @@
-# nest field note: <repo> · <YYYY-MM-DD> · <task>
+# weaver field note: <repo> · <YYYY-MM-DD> · <task>
 
 ## Session
 
-<!-- The note is open while "Start HEAD → end HEAD" has no end HEAD. /nest-handoff fills it in and closes the note. A session that runs over several days keeps one note. -->
+<!-- The note is open while "Start HEAD → end HEAD" has no end HEAD. /weaver-handoff fills it in and closes the note. A session that runs over several days keeps one note. -->
 
 - Repository / branch:
 - Start HEAD → end HEAD:
 - Task or brief:
 - Start → end (active minutes):
 - Days: <!-- one entry per day of the session: date, HEAD at the start of that day -->
-- Config under test: <!-- output of `node ~/dev/pecker-nest/scripts/field-note.ts config --repo <repo>`, not typed by hand: pecker-nest commit, Pi version, thinking level per tier and role, strong model -->
-- Compared with the previous note: <!-- second line of the same output: same pecker-nest commit, or differs -->
-- Strong model in the session: <!-- /nest-handoff: from the session report's Router section (GLM 5.3 unless `/strong kimi`) -->
+- Config under test: <!-- output of `node ~/dev/weaver/scripts/field-note.ts config --repo <repo>`, not typed by hand: weaver commit, Pi version, thinking level per tier and role, strong model -->
+- Compared with the previous note: <!-- second line of the same output: same weaver commit, or differs -->
+- Strong model in the session: <!-- /weaver-handoff: from the session report's Router section (GLM 5.3 unless `/strong kimi`) -->
 - Repository setup: gate.json / protect.json present; project trusted
 
 ## Outcome
@@ -29,7 +29,7 @@
 
 ## Defects that passed the gate and the review
 
-<!-- What nest shipped: problems in the final diff that its own quality gate and review let through. One row each, with path:line. Interventions (below) measure how much help nest needed; this measures what it delivered. -->
+<!-- What weaver shipped: problems in the final diff that its own quality gate and review let through. One row each, with path:line. Interventions (below) measure how much help weaver needed; this measures what it delivered. -->
 
 | Kind | Where | What | Why the gate or review missed it |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@
 
 Total: bugs · weakened tests · rule breaks
 
-## What nest did well and badly
+## What weaver did well and badly
 
 - 
 
@@ -53,7 +53,7 @@ Overall:
 
 ## Interventions
 
-| Time | What | Why (what nest failed at) | Size | Category |
+| Time | What | Why (what weaver failed at) | Size | Category |
 | --- | --- | --- | --- | --- |
 |  |  |  |  |  |
 

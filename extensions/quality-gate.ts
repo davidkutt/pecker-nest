@@ -18,7 +18,7 @@
  * The gate runs only in trusted projects, because `.pi/gate.json` is a command from the repo.
  *
  * `/gate` runs the check now, `/gate off` and `/gate on` toggle it for this session, and
- * PI_NEST_GATE=off disables it for a process (for comparing other gate packages).
+ * PI_WEAVER_GATE=off disables it for a process (for comparing other gate packages).
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -54,7 +54,7 @@ interface TamperResult {
 }
 
 export default function (pi: ExtensionAPI) {
-	let enabled = process.env.PI_NEST_GATE !== "off";
+	let enabled = process.env.PI_WEAVER_GATE !== "off";
 	let baseline: WorktreeSnapshot | undefined;
 	let touched = new Set<string>();
 	let rounds = 0;
