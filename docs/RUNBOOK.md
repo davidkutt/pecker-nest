@@ -17,7 +17,7 @@ Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist ge
 | M4 Subagents | pi-subagents 0.87.0 geprüft und gepinnt, scout/worker auf V4.1 Flash, planner/reviewer auf GLM 5.3, review-chain, Safety-Gate in Subagents | Test 8 am ersten echten Feature (M7) |
 | M5 Routing | `router/escalate` ist Standard: Flash für jeden Prompt, das starke Modell für `/plan`, rotes Gate in Runde 2, Schleifen und `/hard`; `/strong glm\|kimi` wählt es | Test 9 in echter Arbeit, Schwellen anhand der Session-Reports prüfen, Modellvergleich GLM gegen Kimi an 2–3 echten Schritten |
 | M7 Dogfooding | Checkpoints, `.pi/protect.json`, Session-Report, `/weaver-supervise` und `/weaver-handoff`, Vorlagen für undertext | granary M3c.2 mit weaver bauen, danach undertext, sobald M2 geschrieben ist; nach jeder Session eine Übergabe |
-| M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung) | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11 |
+| M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung); Rollenläufe (`--role`, `--model`, `--thinking`, `--base`) gegen den Mock | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11, je Rolle ein echter Lauf |
 | Neu | – | Tests 12 (Provider-Routing) und 13 (Caching) |
 
 ## Voraussetzungen
@@ -324,7 +324,51 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
 
 4. Knowledge Base: In Container-Läufen ist sie aus, weil sie nur lokal läuft. Beim Image-Bau schaltet `scripts/container-config.ts` alle MCP-Server ab, die nur auf dem Host existieren (stdio-Befehle und `localhost`-URLs). Es nähme außerdem deren `mcp:`-Tools aus den Subagents, damit diese trotzdem starten; seit dem 12.11. hat keine Rolle ein solches Tool (M3). Der Build zeigt das Abschalten an: `mcp server kb: disabled in the container (runs only on the host)`. Pi und der Skill `best-practices` arbeiten dann ohne Knowledge Base weiter.
 
-Exit-Codes von `pi-run.sh`: 0 ok, 2 Gate nach dem Lauf rot, 3 Setup fehlgeschlagen, 64 falscher Aufruf oder kein Container-Key, 65 Image fehlt oder ist veraltet, sonst der Exit-Code von Pi.
+5. **Rollenläufe:** Ein Aufrufer außerhalb von Pi (etwa dein Orchestrator) startet eine einzelne Rolle mit Modell und Denkstufe seiner Wahl, statt des Routers. Plan: [tasks/role-runs.md](tasks/role-runs.md).
+
+   | Option | Regel |
+   | --- | --- |
+   | `--role` | `scout`, `planner`, `worker` (aus `agent/agents/<rolle>.md`: Rumpf als System-Prompt, ihre Tools ohne `watchdog_diff` und `contact_supervisor`, Skills nur für den worker) oder `reviewer` (`prompts/review.md` mit der Basis, danach die Aufgabe; Pis eigener System-Prompt; `read,grep,find,ls,bash`) |
+   | `--model` | Genau ein `provider/id` aus `enabledModels` in `agent/settings.json`, nie `router/escalate`; sonst Exit-Code 64 mit der Liste. Standard: das Modell der Rollendatei, für den reviewer Kimi K3.1 Pro |
+   | `--thinking` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` oder `max`. Standard: die Stufe der Rollendatei, für den reviewer `max` |
+   | `--base` | Nur mit `--role reviewer`: der Ref, gegen den das Review vergleicht (Standard `main`). Nur Buchstaben, Ziffern, `.`, `_`, `/` und `-`; `HEAD~1` geht nicht, ein Commit-Hash schon |
+
+   Ohne `--role` bleibt `pi-run.sh` beim Router; `--model`, `--thinking` oder `--base` ohne `--role` ist ein falscher Aufruf (64). Der Aufruf wird auf dem Host geprüft (`node scripts/role-args.ts check`, dieselben Regeln wie im Container), vor Key und Image.
+
+   Je ein Lauf pro Rolle an einem kleinen Repo, in bash, zsh und fish gleich:
+
+   ```bash
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api --role scout "Wo prüft der Code die Eingaben?"
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api --role planner --model openrouter/moonshotai/kimi-k3.1-pro --thinking high "<kleine Aufgabe>"
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api --role worker "<ein Schritt aus dem Plan>"
+   ~/dev/weaver/docker/pi-run.sh -C ~/dev/pecker-api --role reviewer --base main "<Aufgabe, für die die Änderung gemacht wurde>"
+   ```
+
+   Erwartung:
+   - Die Ergebniszeile nennt Rolle, Modell und Denkstufe, etwa `result: ok (role scout, model openrouter/deepseek/deepseek-v4.1-flash-1017, thinking low)`. Die Run-ID endet auf die Rolle: `runs/<datum>-pecker-api-scout.jsonl`.
+   - `<id>.stderr.log` beginnt den Lauf mit `=== role: <rolle> model: <provider/id> thinking: <stufe>`; Aufgabe und Prompt stehen dort nie.
+   - scout, planner und reviewer sind read-only: Kein `edit`, kein `write`, kein Gate. Danach vergleicht `task.sh` `HEAD` und die getrackten Dateien mit dem Stand vor dem Lauf. Ein neuer Commit oder eine geänderte getrackte Datei heißt Exit-Code 4 und `result: read-only role changed the repository`, die Pfade stehen im Log unter `=== read-only`. Neue ungetrackte Dateien (etwa Caches des Check-Befehls im Review) geben nur eine Warnung.
+   - Der worker lässt seine Änderungen im Arbeitsbaum, danach läuft das Gate wie gewohnt. Rollenläufe committen und pushen nie; das Commit machst du oder der Aufrufer.
+
+   Die Antwort der Rolle steht im JSONL im letzten `agent_end`. Für den letzten Review-Lauf:
+
+   bash/zsh:
+
+   ```bash
+   run="$(ls -t ~/dev/weaver/runs/*-reviewer.jsonl | head -1)"
+   node -e 'const events = require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse); const end = events.filter((e) => e.type === "agent_end").pop(); const last = end.messages.filter((m) => m.role === "assistant").pop(); console.log(last.content.filter((c) => c.type === "text").map((c) => c.text).join("\n"))' "$run"
+   ```
+
+   fish:
+
+   ```fish
+   set run (ls -t ~/dev/weaver/runs/*-reviewer.jsonl | head -1)
+   node -e 'const events = require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse); const end = events.filter((e) => e.type === "agent_end").pop(); const last = end.messages.filter((m) => m.role === "assistant").pop(); console.log(last.content.filter((c) => c.type === "text").map((c) => c.text).join("\n"))' $run
+   ```
+
+   Offen für dich: Pi hängt `agent/APPEND_SYSTEM.md` auch dann an, wenn `--system-prompt` den System-Prompt der Rolle ersetzt (Befund in [v1-notes.md](v1-notes.md)). Die Rollenläufe lassen das vorerst so.
+
+Exit-Codes von `pi-run.sh`: 0 ok, 2 Gate nach dem Lauf rot, 3 Setup fehlgeschlagen, 4 eine read-only Rolle hat das Repo geändert (geht dem Exit-Code von Pi vor), 64 falscher Aufruf oder kein Container-Key, 65 Image fehlt oder ist veraltet, sonst der Exit-Code von Pi.
 
 ## M7 – Dogfooding mit Claude: granary M3c.2, danach undertext (👤)
 
@@ -469,5 +513,6 @@ Danach die Abnahmetests 1–13 in der nächsten echten Session wiederholen (gran
 | 24.11.2026 | Specht: /compact-Hinweis | Nach grünem Gate ab 70 % schlägt die Sprechblase `/compact` vor. |
 | 24.11.2026 | Specht: Fußzeile | `ctx N%` ab 50 %, bezogen auf die Kompaktierung. |
 | 24.11.2026 | Specht: was er liest | Zusätzlich Kontextnutzung, Kosten aus den Session-Einträgen und die wirksamen Kompaktierungs-Einstellungen. Er schreibt weiterhin nichts und ruft kein Modell auf. |
+| 30.11.2026 | Rollenläufe | `pi-run.sh --role` nimmt Modelle nur aus `enabledModels` in `agent/settings.json`, nie den Router. Die Rolle reviewer ist `/review` auf Kimi K3.1 Pro mit `max` als Standard, wie Schritt 4 der Schleife in [HOW-TO-USE.md](HOW-TO-USE.md). Der Weg über das `subagent`-Tool von pi-subagents mit einem Modell pro Aufruf ist verworfen: Das Hauptmodell müsste den Aufruf machen, das kostet Tokens und ist nicht deterministisch. Plan: [tasks/role-runs.md](tasks/role-runs.md). |
 
 Alle offenen Fragen des Plans sind damit entschieden. Bewusst offen bis nach der Live-Probe und den ersten echten Sessions: Provider festlegen (`only`, `quantizations`), `DEFAULT_STRONG`, Flashs Denkstufe, die Eskalationsschwellen, Preserved Thinking für GLM und der Vergleich mit pi-project-profile.
