@@ -37,8 +37,10 @@ weaver/                  must live at ~/dev/weaver
 │   ├── vendor/               todo and questionnaire tools, copied unchanged from Pi's examples
 │   └── lib/                  pure logic, unit-tested; harness.ts, safety-rules.ts and gate-message.ts also
 │       │                     serve the Cursor adapter
-│       └── bird-meter.ts     the meter: compaction point as Pi computes it, trunk gauge, notes, cost sum,
-│                             /meter texts
+│       ├── bird-meter.ts     the meter: compaction point as Pi computes it, trunk gauge, notes, cost sum,
+│       │                     /meter texts
+│       └── role-run.ts       role runs of pi-run.sh: role files, models from enabledModels, thinking
+│                             levels, base ref, Pi's arguments per role, the read-only verdict
 ├── skills/                   testing-ts, testing-py, best-practices (knowledge base), grill-me (manual);
 │                             weaver-supervise, weaver-handoff for the supervising agent, weaver-review for a
 │                             review per pull request: Pi's package leaves them out ("!skills/weaver-*"),
@@ -68,7 +70,9 @@ weaver/                  must live at ~/dev/weaver
 ├── field-notes/              local session notes and reviews/ (git-ignored except README and TEMPLATE)
 ├── templates/                AGENTS.*.md, gate.*.json; undertext/ (gate.json, protect.json)
 ├── docker/                   Dockerfile.pi, pi-run.sh (container key from the Keychain, refuses a stale
-│                             image), task.sh
+│                             image; --role scout|planner|worker|reviewer with --model and --thinking
+│                             starts one role instead of the router), task.sh (setup, model list, Pi,
+│                             the gate after writers, the read-only check after scout, planner, reviewer)
 ├── scripts/
 │   ├── link.sh               links agent/ into Pi's agent directory; --claude, --cursor, --pi also link the
 │   │                         supervision skills into that tool's skills directory (weaver-review not for
@@ -83,6 +87,8 @@ weaver/                  must live at ~/dev/weaver
 │   │                         (git ls-remote), uncommitted notes, open pull requests; --json for doctor.sh
 │   │                         and /kb-status; reads only NOTES_DIR and NOTES_SOURCES from granary's .env
 │   ├── build-image.sh        builds the Docker image, labelled with the commit it contains
+│   ├── role-args.ts          role runs for pi-run.sh and task.sh: checks the call, prints Pi's arguments
+│   │                         NUL-separated, snapshots and compares the repository for read-only roles
 │   ├── probe-openrouter.ts   live probe of the three models (a few cents, run by hand): endpoints under
 │   │                         the routing block, tool loop, cross-model replay, GLM preserved thinking
 │   ├── field-note.ts         for the supervision skills: the configuration under test (commit, Pi,
@@ -145,7 +151,7 @@ npm run check        # typecheck + unit tests
 npm run e2e          # real Pi + scripted OpenRouter mock: models, routing, gates, protection, /plan, trust,
                      # router, subagents, review chain, session report
 scripts/build-image.sh   # weaver-pi, labelled with the commit; pi-run.sh refuses a stale image
-npm run e2e:docker       # headless run in the container (acceptance tests 10, 11)
+npm run e2e:docker       # headless run in the container (acceptance tests 10, 11), one role run per role
 ```
 
 The end-to-end tests cost no tokens: a local mock speaks OpenRouter's streaming chat-completions API and scripts the model's tool calls, so they check the wiring, not the models' judgment. What the real models and OpenRouter do with these requests is the job of `node scripts/probe-openrouter.ts`: it sends about twenty small real requests through Pi's own client and writes a report to `runs/`.
