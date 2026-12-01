@@ -405,6 +405,40 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
 
 Exit-Codes von `pi-run.sh`: 0 ok, 2 Gate nach dem Lauf rot, 3 Setup fehlgeschlagen, 4 eine read-only Rolle hat das Repo geändert (geht dem Exit-Code von Pi vor), 64 falscher Aufruf oder kein Container-Key, 65 Image fehlt oder ist veraltet, sonst der Exit-Code von Pi.
 
+6. **Review eines Rollenlauf-PRs:** Einen PR, den Rollenläufe gebaut haben (deine von Hand oder die eines Aufrufers wie dem Orchestrator), prüft `/weaver-review` mit `--from role-runs`. Rollenläufe hinterlassen auf dem Host keine Pi-Session, nur `<id>.jsonl` (Pis JSON-Event-Stream) und `<id>.stderr.log`. Der Stream enthält dieselben Nachrichten und Einträge wie die Session-Datei im Container (gegen Pi 1.5.0 geprüft, `npm run e2e` vergleicht beide), also liest `session-report.ts` ihn wie eine Session. Plan: [tasks/role-run-reviews.md](tasks/role-run-reviews.md).
+
+   Die Fakten zu einem fertigen PR, dessen Rollenläufe ihre Logs in einen eigenen Ordner geschrieben haben (`PI_RUN_LOG_DIR`). Setz die drei Werte ein, bevor du die Blöcke abschickst.
+
+   bash/zsh:
+
+   ```bash
+   logs=PUT-LOG-FOLDER-HERE
+   clone=PUT-WORKING-COPY-HERE
+   pr=PUT-PR-NUMBER-HERE
+   node ~/dev/weaver/scripts/weaver-review.ts collect --from role-runs --role-logs "$logs" --cwd "$clone" --pr "$pr"
+   ```
+
+   fish:
+
+   ```fish
+   set logs PUT-LOG-FOLDER-HERE
+   set clone PUT-WORKING-COPY-HERE
+   set pr PUT-PR-NUMBER-HERE
+   node ~/dev/weaver/scripts/weaver-review.ts collect --from role-runs --role-logs $logs --cwd $clone --pr $pr
+   ```
+
+   `logs` ist der Ordner mit den `<id>.jsonl` und `<id>.stderr.log` des Jobs (er wird mit Unterordnern durchsucht, `--role-logs` darf mehrfach stehen), `clone` die Arbeitskopie der Läufe auf dem Kopf des PRs.
+
+   Erwartung:
+   - Abschnitt „Role runs in the window“ mit einer Zeile je Lauf: Stream, Rolle, Modell, Denkstufe, Beginn und Ende, PR-Commits darin, Edits, Gate-Exit (worker), Read-only-Exit (scout, planner, reviewer) und ob Pi fertig wurde. Darunter `Session report: node …/session-report.ts <streams>`; die Zeile kannst du so abschicken.
+   - Kein Abbruch wegen fehlender Pi-Sessions auf dem Host. Abbruch (Exit-Code 1) nur, wenn kein Rollenlauf ins Fenster fällt oder ein `--role-logs`-Ordner fehlt. Läufe ohne `agent_end` (abgebrochen) stehen mit „Pi finished: no“ in der Tabelle und als Warnung; ihre Zahlen sind unvollständig.
+   - Der Bericht von `session-report.ts` nennt je Lauf Rolle, Modell und Denkstufe des Aufrufers und die Exit-Codes von Gate und Read-only-Prüfung. Der Router-Teil bleibt leer: Den Modellwechsel macht der Aufrufer, nicht der Router.
+   - Ohne `--role-logs` sucht `collect` in `${PI_RUN_LOG_DIR:-~/dev/weaver/runs}` und nimmt nur Läufe, deren ID den Ordnernamen des Repos trägt, also deine von Hand gestarteten wie `runs/<datum>-pecker-api-worker.jsonl`. Dafür im Produkt-Repo `node ~/dev/weaver/scripts/weaver-review.ts collect --from role-runs --pr "$pr"` (fish: `$pr` ohne Anführungszeichen).
+
+   Danach in Claude Code: `/weaver-review <PR> --from role-runs`, dahinter die Aufgabe (Brief und Aufgabenliste), der Log-Ordner, die Arbeitskopie und was der Aufrufer weiß: Runden je Aufgabe, Wechsel auf stärkere Modelle mit Grund, Gate-Ergebnisse, Urteile des reviewers. Mit allen Angaben fragt der Skill nichts nach; so kann ihn auch der Orchestrator in einer frischen Session starten. Das Review speichert der Aufrufer nach deinem Ja, oder du wie gewohnt. Im Record steht `"from":"role-runs"`; `node ~/dev/weaver/scripts/weaver-review.ts patterns --from role-runs` zählt nur diese Reviews (in bash, zsh und fish derselbe Befehl).
+
+   Exit-Codes von `collect`: 0 bereit, 1 kann nicht reviewen (die Gründe stehen unter „Cannot review“), 2 falscher Aufruf (etwa `--role-logs` ohne `--from role-runs`).
+
 ## M7 – Dogfooding mit Claude: granary M3c.2, danach undertext (👤)
 
 Entschieden am 07.11.: weaver baut echte Projekte statt der Pilot-Repos. Geändert am 08.11.: Das erste Projekt ist granary M3c.2 („Feedback becomes eval items“, `plan-daily-use.md` §3 in granary), nicht undertext M1. undertext folgt, sobald M2 geschrieben ist. bowerbird bleibt bei Claude Code (sein `AGENTS.md` und `.pi/settings.json` sind für den Betrieb von Beak, nicht für den Bau). weaver selbst wird nie mit weaver gebaut: Das Safety-Gate sperrt Schreibzugriffe auf dieses Repo und auf Pis Agent-Verzeichnis.
@@ -436,7 +470,7 @@ Die Beispiele nennen granary; für undertext gilt dasselbe mit `~/dev/undertext`
 1. Terminal 1, Claude Code in `~/dev/granary`: `/weaver-supervise M3c.2 in plan-daily-use.md` (Aufgabe, Brief oder Milestone; granary hat für M3c.2 keine eigene Brief-Datei, der Abschnitt im Plan ist der Brief). Claude legt die Feldnotiz an (`~/dev/weaver/field-notes/`, lokal, nicht versioniert) und protokolliert jeden Eingriff. In die Notiz kommt die geprüfte Konfiguration: weaver-Commit, Pi-Version, Denkstufe je Stufe und Rolle, starkes Modell, und ob sich der Commit gegenüber der vorigen Notiz dieses Repos geändert hat. Claude tippt diese Zeile nicht selbst, sie kommt aus `node ~/dev/weaver/scripts/field-note.ts config --repo granary`. Nur damit ist ein Vorher-nachher-Vergleich gültig.
 2. Terminal 2, Pi in `~/dev/granary`: arbeiten wie gewohnt (`/plan`, `/implement 1`, …). Unklare Aufgaben vorher mit `/hard` und `/skill:grill-me <Idee>` auf GLM klären. Bei Fragen zu Prefill, Export oder Dateiformaten liest der Skill zuerst die Datenmodelle und Loader, die das Feature bedient, und fragt aus dem, was der Code verlangt.
 3. Danach in Claude Code `/weaver-handoff`. Claude ruft den Session-Report auf, prüft Diff und Akzeptanzkriterien, zählt die Mängel, die nests eigenes Gate und Review passiert haben (Bugs, abgeschwächte Tests, Regelbrüche), schließt die Notiz und gibt den Abschnitt „For the planning chat“ aus. Den gibst du dem Planungschat.
-4. Liegt der PR vor: in Cursor (bis zum 06.12. auch in Claude Code) im Produkt-Repo `/weaver-review <PR>`, dahinter die Aufgabe, wie du sie weaver gegeben hast. Claude sammelt die Fakten mit `scripts/weaver-review.ts`, lässt dich die Sessions bestätigen, prüft Diff und Akzeptanzkriterien und ordnet jedes Problem einer der sechs Stellschrauben zu, mit mehreren Fixes samt Aufwand und Nutzen. Das Review speicherst du selbst; den Befehl gibt Claude mit. Ohne `--from` gilt der PR als nests Arbeit; für einen PR aus Cursor dasselbe mit `--from cursor`. Muster über alle Reviews: `node ~/dev/weaver/scripts/weaver-review.ts patterns` (in bash, zsh und fish derselbe Befehl).
+4. Liegt der PR vor: in Cursor (bis zum 06.12. auch in Claude Code) im Produkt-Repo `/weaver-review <PR>`, dahinter die Aufgabe, wie du sie weaver gegeben hast. Claude sammelt die Fakten mit `scripts/weaver-review.ts`, lässt dich die Sessions bestätigen, prüft Diff und Akzeptanzkriterien und ordnet jedes Problem einer der sechs Stellschrauben zu, mit mehreren Fixes samt Aufwand und Nutzen. Das Review speicherst du selbst; den Befehl gibt Claude mit. Ohne `--from` gilt der PR als nests Arbeit; für einen PR aus Cursor dasselbe mit `--from cursor`, für einen aus Rollenläufen mit `--from role-runs` (M6, Schritt 6). Muster über alle Reviews: `node ~/dev/weaver/scripts/weaver-review.ts patterns` (in bash, zsh und fish derselbe Befehl).
 5. Ging etwas schief: `/rewind` in Pi stellt den Arbeitsstand vor einem deiner Prompts wieder her.
 
 **Sessions über mehrere Tage:** Eine Feldnotiz ist offen, bis in ihrem Abschnitt „Session“ ein End-HEAD steht. Hörst du nur für heute auf, sag das Claude; die Notiz bleibt offen. Am nächsten Tag setzt `/weaver-supervise` sie fort, statt eine neue anzulegen, und `/weaver-handoff` nimmt die offene Notiz des Repos, auch wenn sie Tage alt ist. Der Session-Report zählt dann alle Pi-Sessions seit dem Start der Notiz (`--since <Datum>`). Welche Notiz offen ist, zeigt `node ~/dev/weaver/scripts/field-note.ts open --repo granary` (derselbe Befehl in bash, zsh und fish).
@@ -553,5 +587,7 @@ Danach die Abnahmetests 1–14 in der nächsten echten Session wiederholen (gran
 | 30.11.2026 | QMD als Dienst | Einmal je Rechner als HTTP-Dienst unter launchd, nicht als stdio-Prozess je Client: Die drei GGUF-Modelle (rund 2 GB) werden auf dem 16-GB-Mac einmal geladen und von Pi, Cursor, Claude Code und den Container-Läufen geteilt. Benannter Index `granary`, nur Loopback. |
 | 30.11.2026 | Knowledge Base im Container | Container-Läufe erreichen sie über `host.docker.internal`; ersetzt „RAG-Transport“ vom 30.10. In Rollenläufen bekommen scout, planner und worker `query` und `get`, der reviewer nicht (er prüft den Diff gegen die Aufgabe). Interaktive Subagents bleiben ohne, weil sie sonst ohne laufendes QMD nicht starten. |
 | 30.11.2026 | QMD als MCP-Server | Freigegeben (AGENTS.md, „No new third-party code“). David installiert QMD auf dem Host; es ist keine npm-Abhängigkeit von weaver. |
+| 01.12.2026 | Herkunft Rollenläufe | Ein PR aus Rollenläufen (`pi-run.sh --role`) ist im Review eine dritte Herkunft: `--from role-runs`, im Record `"from":"role-runs"`, neutral für jeden Aufrufer. `patterns` zählt die Herkünfte getrennt und nimmt `--from`. Statt „ein PR – ein Modell“ gilt dort „ein PR – ein Aufrufer“: mehrere Modelle sind Absicht. Läufe aus `--role-logs` gelten als vom Aufrufer bestätigt. Plan: [tasks/role-run-reviews.md](tasks/role-run-reviews.md). |
+| 01.12.2026 | Quelle der Rollenläufe im Review | Pis JSON-Event-Stream `<id>.jsonl`, den `pi-run.sh` ohnehin schreibt, keine zusätzliche Session-Datei neben den Logs. `docker/` bleibt unverändert, das Image muss nicht neu gebaut werden, und auch ältere Läufe lassen sich reviewen. Ein e2e-Szenario vergleicht Stream und Session-Datei, damit ein Pi-Update, das den Stream ändert, auffällt. |
 
 Alle offenen Fragen des Plans sind damit entschieden. Bewusst offen bis nach der Live-Probe und den ersten echten Sessions: Provider festlegen (`only`, `quantizations`), `DEFAULT_STRONG`, Flashs Denkstufe, die Eskalationsschwellen, Preserved Thinking für GLM und der Vergleich mit pi-project-profile.

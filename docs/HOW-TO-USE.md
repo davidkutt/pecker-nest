@@ -16,7 +16,7 @@ This file grows from real tasks. It starts small on purpose.
 2. `/plan <brief>` in the same session writes `PLAN.md` on the strong model, with the decisions from the grill. Read it and answer its open questions.
 3. `/implement 1`, `/implement 2`, … one step per prompt; each step ends with a commit. The quality gate repairs up to two rounds. `/new` between steps is fine.
 4. Review before the pull request on Kimi K3.1 Pro: `/strong kimi`, `/hard`, `/review`, `/flash`, `/strong glm`. `/review` reviews the branch against `main`; the last command puts GLM 5.3 back for `/plan`.
-5. You push and open the pull request (weaver's gate blocks `git push`), then `/weaver-review <PR>` in Cursor (in Claude Code until 06.12.2026); weaver is the default origin, a Cursor PR needs `--from cursor`. Review fixes go onto the same branch.
+5. You push and open the pull request (weaver's gate blocks `git push`), then `/weaver-review <PR>` in Cursor (in Claude Code until 06.12.2026); weaver is the default origin, a Cursor PR needs `--from cursor`, one built by role runs `--from role-runs`. Review fixes go onto the same branch.
 6. A supervised session ends with `/weaver-handoff`, after `/weaver-review`: the handoff closes the field note, and weaver-review reads the interventions only from an open note.
 
 ## Before a task
@@ -100,4 +100,5 @@ This file grows from real tasks. It starts small on purpose.
 
 - **DO** run `/weaver-review` for each pull request and save the review, then `/weaver-handoff` for a supervised session.
 - **DO** record every fix you apply for a review tag in `field-notes/reviews/fixes.jsonl`, so `patterns` shows whether the tag comes back.
+- **DO** review a pull request that role runs built with `/weaver-review <PR> --from role-runs`, the runs' log folder (`collect --role-logs`) and the caller's facts. Role runs leave no Pi session on the host, so without it the review stops. (untested) [tasks/role-run-reviews.md]
 - **DO** add what the task taught to this file soon, with its source.
