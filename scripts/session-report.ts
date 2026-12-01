@@ -7,11 +7,19 @@
  *   node scripts/session-report.ts --since 8h            # every session of the repository in the last 8 hours
  *   node scripts/session-report.ts --since 2026-11-08    # … since a date
  *   node scripts/session-report.ts path/to/session.jsonl [more.jsonl]
+ *   node scripts/session-report.ts runs/<run_id>.jsonl   # a run of docker/pi-run.sh (its JSON event stream)
  *   … --json                                             # machine-readable
  *
  * Subagent runs (pi-subagents keeps them next to the session file) are included and listed by
  * agent. Sessions live in ${PI_CODING_AGENT_SESSION_DIR:-${PI_CODING_AGENT_DIR:-~/.pi/agent}/sessions}.
  * Every branch of a session counts: abandoned /tree branches cost money too.
+ *
+ * A run of docker/pi-run.sh leaves no session file on the host, only `<run_id>.jsonl` (Pi's JSON
+ * event stream) and `<run_id>.stderr.log`. The stream carries the same messages and entries as the
+ * session file in the container (checked against Pi 1.5.0, test/e2e/run.ts pins it), so this script
+ * reads it like a session. For a role run (`=== role:` in the stderr log) the report names the role
+ * and the model and thinking level the caller chose, which the router never switches, and the exit
+ * codes of the gate and the read-only check.
  *
  * The report is offline: it reads session files and nothing else. Two sections come from entries
  * weaver writes into the session, so they are empty for sessions recorded before those existed:
@@ -385,12 +393,123 @@ export function totalCost(stats: Stats): number {
 	return Object.values(stats.models).reduce((sum, model) => sum + model.cost, 0) + stats.otherCost;
 }
 
+// ---------------------------------------------------------------- Pi's JSON event stream and the run log (pure)
+
+/**
+ * Records of Pi's JSON event stream (`pi --mode json`, docs/json.md) that a session file never holds.
+ * A file with one of them is a stream.
+ */
+const STREAM_EVENTS = new Set([
+	"agent_start",
+	"agent_end",
+	"agent_settled",
+	"turn_start",
+	"turn_end",
+	"message_start",
+	"message_update",
+	"message_end",
+	"tool_execution_start",
+	"tool_execution_update",
+	"tool_execution_end",
+	"entry_appended",
+	"compaction_start",
+	"compaction_end",
+	"auto_retry_start",
+	"auto_retry_end",
+	"queue_update",
+	"thinking_level_changed",
+	"session_info_changed",
+]);
+
+/** A record of Pi's JSON event stream: only the fields this script reads. */
+export interface StreamRecord {
+	type: string;
+	timestamp?: string;
+	cwd?: string;
+	id?: string;
+	message?: NonNullable<Entry["message"]> & { timestamp?: number | string };
+	entry?: Entry;
+	result?: { usage?: Usage };
+	aborted?: boolean;
+}
+
+export const isStream = (records: readonly { type?: string }[]): boolean => records.some((record) => STREAM_EVENTS.has(String(record.type)));
+
+/**
+ * The session entries a stream stands for, in order: the session header, every completed message
+ * (`message_end`), every entry Pi appended (`entry_appended`: the gate's results and repair rounds, the
+ * provider log, checkpoints, the router's state and fallbacks), and Pi's own compactions
+ * (`compaction_end` with a result). Streamed deltas and tool progress are left out: the completed
+ * message carries them.
+ */
+export function streamEntries(records: readonly StreamRecord[]): Entry[] {
+	const entries: Entry[] = [];
+	let last: string | undefined;
+	for (const record of records) {
+		if (record.type === "session") {
+			last = record.timestamp ?? last;
+			entries.push({ type: "session", timestamp: record.timestamp, cwd: record.cwd });
+		} else if (record.type === "message_end" && record.message) {
+			const stamp = record.message.timestamp;
+			const time = typeof stamp === "number" ? new Date(stamp).toISOString() : typeof stamp === "string" ? stamp : last;
+			last = time ?? last;
+			entries.push({ type: "message", timestamp: time, message: record.message });
+		} else if (record.type === "entry_appended" && record.entry) {
+			last = record.entry.timestamp ?? last;
+			entries.push(record.entry);
+		} else if (record.type === "compaction_end" && record.result && !record.aborted) {
+			entries.push({ type: "compaction", timestamp: last, usage: record.result.usage });
+		}
+	}
+	return entries;
+}
+
+/**
+ * Whether Pi finished its run: the stream's last agent lifecycle record is `agent_end` or
+ * `agent_settled`. False when Pi was stopped or crashed mid-run; its numbers are then partial.
+ */
+export function streamEnded(records: readonly { type?: string }[]): boolean {
+	const lifecycle = records.filter((record) => record.type === "agent_start" || record.type === "agent_end" || record.type === "agent_settled");
+	return lifecycle.length > 0 && lifecycle.at(-1)!.type !== "agent_start";
+}
+
+/** What docker/task.sh's marker lines in `<run_id>.stderr.log` say about a run: exit codes, and the role for a role run. */
+export interface RunLog {
+	/** Set for a role run (`=== role: <role> model: <provider/id> thinking: <level>`). */
+	role?: string;
+	model?: string;
+	thinking?: string;
+	setupExit?: number;
+	modelsExit?: number;
+	/** The independent gate after the worker and plain runs (`=== gate exit: <n>`). */
+	gateExit?: number;
+	/** The read-only check after scout, planner and reviewer: 4 when the role changed the repository. */
+	readOnlyExit?: number;
+}
+
+/** Reads only the marker lines' names and numbers, never a command or its output. */
+export function parseRunLog(text: string): RunLog {
+	const log: RunLog = {};
+	for (const line of text.split("\n")) {
+		const role = /^=== role: (\S+) model: (\S+) thinking: (\S+)\s*$/.exec(line);
+		if (role) [, log.role, log.model, log.thinking] = role;
+		const exit = /^=== (setup|models|gate|read-only) exit: (\d+)\s*$/.exec(line);
+		if (!exit) continue;
+		const code = Number(exit[2]);
+		if (exit[1] === "setup") log.setupExit = code;
+		else if (exit[1] === "models") log.modelsExit = code;
+		else if (exit[1] === "gate") log.gateExit = code;
+		else log.readOnlyExit = code;
+	}
+	return log;
+}
+
 // ---------------------------------------------------------------- files
 
-export function parseSession(file: string): Entry[] {
+function readRecords(file: string): Entry[] {
 	return readFileSync(file, "utf-8")
 		.split("\n")
-		.filter((line) => line.trim())
+		.filter((line) => line.trim() && !line.startsWith('{"type":"message_update"'))
 		.flatMap((line) => {
 			try {
 				return [JSON.parse(line) as Entry];
@@ -398,6 +517,25 @@ export function parseSession(file: string): Entry[] {
 				return [];
 			}
 		});
+}
+
+/** A session file, or a stream (`<run_id>.jsonl` of docker/pi-run.sh) read as one; `ended` only for a stream. */
+export function loadSession(file: string): { entries: Entry[]; stream: boolean; ended?: boolean } {
+	const records = readRecords(file);
+	if (!isStream(records)) return { entries: records, stream: false };
+	return { entries: streamEntries(records as StreamRecord[]), stream: true, ended: streamEnded(records) };
+}
+
+/** The entries of a session file, or of a stream read as one. */
+export const parseSession = (file: string): Entry[] => loadSession(file).entries;
+
+/** The stderr log docker/pi-run.sh writes beside a stream: `<run_id>.stderr.log` for `<run_id>.jsonl`. */
+export const runLogPath = (stream: string): string => stream.replace(/\.jsonl$/, ".stderr.log");
+
+/** The run log beside a stream, if there is one. */
+export function readRunLog(stream: string): RunLog | undefined {
+	const path = runLogPath(stream);
+	return path !== stream && existsSync(path) ? parseRunLog(readFileSync(path, "utf-8")) : undefined;
 }
 
 export function sessionsDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -456,8 +594,14 @@ export function parseSince(value: string, now = Date.now()): number {
 	return time;
 }
 
+/** A run of docker/pi-run.sh: whether Pi finished, and what its stderr log says (the role for a role run). */
+export interface RunInfo extends RunLog {
+	ended: boolean;
+}
+
 export interface Report {
-	sessions: { file: string; cwd?: string; start?: string; end?: string; subagentRuns: number }[];
+	/** `run` only for a stream of docker/pi-run.sh. */
+	sessions: { file: string; cwd?: string; start?: string; end?: string; subagentRuns: number; run?: RunInfo }[];
 	stats: Stats;
 	totalCost: number;
 }
@@ -466,7 +610,7 @@ export function buildReport(files: readonly string[]): Report {
 	const stats = emptyStats();
 	const sessions: Report["sessions"] = [];
 	for (const file of files) {
-		const entries = parseSession(file);
+		const { entries, stream, ended } = loadSession(file);
 		const stamps = entries.map((entry) => entry.timestamp).filter((stamp): stamp is string => Boolean(stamp));
 		addEntries(stats, entries);
 		const children = childSessions(file);
@@ -477,6 +621,7 @@ export function buildReport(files: readonly string[]): Report {
 			start: stamps[0],
 			end: stamps.at(-1),
 			subagentRuns: children.length,
+			...(stream ? { run: { ...readRunLog(file), ended: Boolean(ended) } } : {}),
 		});
 	}
 	return { sessions, stats, totalCost: totalCost(stats) };
@@ -512,6 +657,16 @@ export function fallbackLine(fallback: FallbackStats): string {
 	return `${tierName(fallback.ruledOut)} ruled out (${FALLBACK_KINDS[fallback.kind] ?? fallback.kind}), ${tierName(fallback.tookOver)} took over: ${fallback.count}×`;
 }
 
+/** A run of docker/pi-run.sh in one clause: role, model and thinking for a role run, the exit codes, and whether Pi finished. */
+export function runLine(run: RunInfo): string {
+	const parts = [run.role ? `role run ${run.role} on ${run.model ?? "?"}, thinking ${run.thinking ?? "?"} (the caller's choice)` : "headless run"];
+	if (run.gateExit !== undefined) parts.push(`gate exit ${run.gateExit}`);
+	if (run.readOnlyExit !== undefined) parts.push(`read-only exit ${run.readOnlyExit}${run.readOnlyExit === 4 ? " (changed the repository)" : ""}`);
+	if (run.setupExit) parts.push(`setup exit ${run.setupExit}`);
+	if (!run.ended) parts.push("the stream ends without agent_end (Pi stopped or crashed: the numbers are partial)");
+	return parts.join(", ");
+}
+
 function minutes(start?: string, end?: string): number {
 	if (!start || !end) return 0;
 	return Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 60_000));
@@ -522,7 +677,7 @@ export function renderMarkdown(report: Report): string {
 	const lines: string[] = ["# weaver session report", ""];
 	for (const session of report.sessions) {
 		lines.push(
-			`- \`${basename(session.file)}\` in \`${session.cwd ?? "?"}\`: ${session.start ?? "?"} → ${session.end ?? "?"} (${minutes(session.start, session.end)} min), ${session.subagentRuns} subagent run(s)`,
+			`- \`${basename(session.file)}\` in \`${session.cwd ?? "?"}\`: ${session.start ?? "?"} → ${session.end ?? "?"} (${minutes(session.start, session.end)} min), ${session.subagentRuns} subagent run(s)${session.run ? `; ${runLine(session.run)}` : ""}`,
 		);
 	}
 	lines.push("", `Prompts: ${stats.prompts} (of them /plan: ${stats.planPrompts}). Total cost: **${usd(report.totalCost)}**.`, "", "## Models", "");
@@ -544,15 +699,19 @@ export function renderMarkdown(report: Report): string {
 
 	const escalations = Object.entries(stats.escalations);
 	const byModel = Object.entries(stats.escalationsByModel);
+	const roleRuns = report.sessions.flatMap((session) => (session.run?.role ? [session.run] : []));
 	lines.push("", "## Router", "");
 	if (escalations.length) {
 		lines.push(`Switches to the strong model: ${escalations.map(([why, count]) => `${why} ${count}`).join(", ")}.`);
 		lines.push(`By strong model: ${byModel.map(([strong, count]) => `${tierName(strong)} ${count}`).join(", ")}.`);
 		lines.push("", "Outcome of the switches (each lasts until your next prompt; the result is the quality gate's last run in that time):", "");
 		lines.push(...stats.escalationOutcomes.map((outcome) => `- ${outcomeLine(outcome)}`));
+	} else if (roleRuns.length && roleRuns.length === report.sessions.length) {
+		lines.push("Role run(s): the caller chose the model, the router does not switch.");
 	} else {
 		lines.push("No switch to the strong model (or router/escalate was not selected).");
 	}
+	if (roleRuns.length) lines.push("", "Models the caller chose:", "", ...roleRuns.map((run) => `- ${run.role}: ${run.model ?? "?"}, thinking ${run.thinking ?? "?"}`));
 	lines.push("");
 	if (stats.fallbacks.length) lines.push("Fallbacks at request time:", "", ...stats.fallbacks.map((fallback) => `- ${fallbackLine(fallback)}`));
 	else lines.push("Fallbacks at request time: none.");
@@ -607,7 +766,7 @@ function main(argv: string[]) {
 		else if (arg === "--since") since = parseSince(argv[++index] ?? "");
 		else if (arg === "--latest") continue;
 		else if (arg === "-h" || arg === "--help") {
-			console.log("usage: session-report.ts [--cwd DIR] [--since 8h|DATE] [--json] [session.jsonl …]");
+			console.log("usage: session-report.ts [--cwd DIR] [--since 8h|DATE] [--json] [session.jsonl | <run_id>.jsonl …]");
 			return;
 		} else files.push(resolve(arg));
 	}
