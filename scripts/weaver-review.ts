@@ -1,22 +1,32 @@
 /**
- * Facts for a pull request review (skills/weaver-review), read from GitHub, Pi's session files and the
- * Cursor adapter's log instead of typed by hand, and the patterns across saved reviews.
+ * Facts for a pull request review (skills/weaver-review), read from GitHub, Pi's session files, the
+ * logs of docker/pi-run.sh's role runs and the Cursor adapter's log instead of typed by hand, and the
+ * patterns across saved reviews.
  *
- *   node scripts/weaver-review.ts collect [--from weaver|cursor] [--pr <number|url>] [--since <date>] [--json]
- *   node scripts/weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]
+ *   node scripts/weaver-review.ts collect [--from weaver|cursor|role-runs] [--role-logs <dir>]… [--pr <number|url>] [--since <date>] [--cwd <dir>] [--json]
+ *   node scripts/weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--from <origin>] [--json]
  *
- * `collect` runs in the product repository. The origin is weaver unless `--from cursor` says otherwise. It reads the pull request with `gh` (read-only), proposes
- * the review window (from the commit the branch left `main` at to the last commit), lists the Pi
- * sessions that overlap it, sums up the Cursor adapter's gate and block records for the repository in
- * that window, and reads the CI state, the local checkout and the configuration under test. It names
- * every reason the review cannot go ahead (exit code 1) and every warning. Counts, dates and paths
- * only: never file contents, prompts, pull request titles or bodies, or command output.
+ * `collect` runs in the product repository (or `--cwd`). The origin is weaver unless `--from` says
+ * otherwise. It reads the pull request with `gh` (read-only), proposes the review window (from the
+ * commit the branch left `main` at to the last commit), lists the Pi sessions that overlap it, sums up
+ * the Cursor adapter's gate and block records for the repository in that window, and reads the CI
+ * state, the local checkout and the configuration under test. It names every reason the review cannot
+ * go ahead (exit code 1) and every warning. Counts, dates and paths only: never file contents, prompts,
+ * pull request titles or bodies, or command output.
+ *
+ * `--from role-runs` reviews a pull request built by role runs (`docker/pi-run.sh --role`), started by
+ * a caller such as David's orchestrator. Role runs leave no Pi session on the host; collect lists them
+ * from their logs instead: every `<run_id>.stderr.log` with a `=== role:` line and its
+ * `<run_id>.jsonl` (Pi's JSON event stream, which session-report.ts reads), found recursively in each
+ * `--role-logs` folder. Without `--role-logs` it looks in ${PI_RUN_LOG_DIR:-<weaver>/runs} and keeps
+ * the runs whose id names this repository's folder. Runs from `--role-logs` count as confirmed by the
+ * caller.
  *
  * `patterns` reads the reviews David saved (default `field-notes/reviews/`, git-ignored): every
  * ```weaver-review block in a Markdown file and every line of a `.jsonl` file holds one record, a review
- * or a fix. It counts the problem tags per lever over the last reviews, shows what recurs and whether
- * a tag still turns up after a recorded fix. Nothing is written, and no request leaves the machine
- * except `gh`'s reads.
+ * or a fix. It counts the problem tags per lever over the last reviews (of one origin with `--from`),
+ * shows what recurs and whether a tag still turns up after a recorded fix. Nothing is written, and no
+ * request leaves the machine except `gh`'s reads.
  */
 
 import { execFileSync } from "node:child_process";
@@ -25,8 +35,9 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateDir, LOG_FILE } from "../cursor/lib/context.ts";
+import { ROLES } from "../extensions/lib/role-run.ts";
 import { openNote, readConfig, renderConfig } from "./field-note.ts";
-import { buildReport, parseSession, sessionFiles, sessionsDir, encodeCwd } from "./session-report.ts";
+import { addEntries, buildReport, emptyStats, encodeCwd, loadSession, parseRunLog, parseSession, sessionFiles, sessionsDir } from "./session-report.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -205,6 +216,118 @@ export function piSessions(repoRoot: string, window: Window, pr: PullRequest, en
 		.sort((a, b) => Date.parse(a.start ?? "") - Date.parse(b.start ?? ""));
 }
 
+// ---------------------------------------------------------------- role runs
+
+/** A role run of docker/pi-run.sh --role, from the two files it leaves in its log folder. */
+export interface RoleRunLog {
+	/** `<run_id>.jsonl`, Pi's JSON event stream: the file session-report.ts reads. */
+	stream: string;
+	/** `<run_id>.stderr.log`, docker/task.sh's marker lines. */
+	log: string;
+	runId: string;
+	role: string;
+	model: string;
+	thinking: string;
+	start?: string;
+	end?: string;
+	/** Pull request commits made during the run. Role runs never commit; the caller does, after the worker. */
+	commits: number;
+	/** Edit and write calls: a read-only role reads 0. */
+	edits: number;
+	/** The independent gate after a worker run. */
+	gateExit?: number;
+	/** The read-only check after scout, planner and reviewer: 4 when the role changed the repository. */
+	readOnlyExit?: number;
+	setupExit?: number;
+	/** False when the stream ends without agent_end: Pi was stopped or crashed, the numbers are partial. */
+	ended: boolean;
+}
+
+/** Where collect looked for role runs and what it left out. */
+export interface RoleLogSearch {
+	dirs: string[];
+	/** The folders came from --role-logs: no name filter, the runs count as confirmed by the caller. */
+	given: boolean;
+	/** Folders from --role-logs that do not exist. */
+	missing: string[];
+	/** Stderr logs without a `=== role:` line: plain runs. */
+	plain: number;
+	/** Stderr logs of role runs without their `<run_id>.jsonl`. */
+	noStream: string[];
+	/** Runs whose id names another repository (only without --role-logs). */
+	otherRepo: number;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether a run id is pi-run.sh's id for a role run against a repository folder: `<YYYYmmdd-HHMMSS>-<folder>-<role>`. */
+export function namesRepo(runId: string, repoName: string): boolean {
+	return new RegExp(`^\\d{8}-\\d{6}-${escapeRegExp(repoName)}-(${ROLES.join("|")})$`).test(runId);
+}
+
+const RUN_LOG_SUFFIX = ".stderr.log";
+const MAX_DEPTH = 8;
+
+/** Every `*.stderr.log` under a folder, without `.git` and `node_modules`. */
+function stderrLogs(dir: string, depth = 0): string[] {
+	if (depth > MAX_DEPTH || !existsSync(dir)) return [];
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return entry.name === ".git" || entry.name === "node_modules" ? [] : stderrLogs(path, depth + 1);
+		return entry.isFile() && entry.name.endsWith(RUN_LOG_SUFFIX) ? [path] : [];
+	});
+}
+
+/**
+ * The role runs in the folders that overlap the window, oldest first. Without `given`, only runs whose
+ * id names `repoName` count (role runs started by hand against `~/dev/<repo>`).
+ */
+export function findRoleRuns(dirs: readonly string[], given: boolean, repoName: string, window: Window, pr: PullRequest): { runs: RoleRunLog[]; search: RoleLogSearch } {
+	const search: RoleLogSearch = { dirs: [...dirs], given, missing: given ? dirs.filter((dir) => !existsSync(dir)) : [], plain: 0, noStream: [], otherRepo: 0 };
+	const startTime = Date.parse(window.start);
+	const runs: RoleRunLog[] = [];
+	for (const log of [...new Set(dirs.flatMap((dir) => stderrLogs(dir)))].sort()) {
+		const run = parseRunLog(readFileSync(log, "utf-8"));
+		if (!run.role) {
+			search.plain++;
+			continue;
+		}
+		const runId = basename(log).slice(0, -RUN_LOG_SUFFIX.length);
+		if (!given && !namesRepo(runId, repoName)) {
+			search.otherRepo++;
+			continue;
+		}
+		const stream = join(dirname(log), `${runId}.jsonl`);
+		if (!existsSync(stream)) {
+			search.noStream.push(log);
+			continue;
+		}
+		// A run whose stream was last written before the window cannot overlap it.
+		if (statSync(stream).mtimeMs < startTime) continue;
+		const { entries, ended } = loadSession(stream);
+		const stamps = entries.map((entry) => entry.timestamp).filter((stamp): stamp is string => Boolean(stamp));
+		const span = { start: stamps[0], end: stamps.at(-1) };
+		if (!overlaps(span, window)) continue;
+		runs.push({
+			stream,
+			log,
+			runId,
+			role: run.role,
+			model: run.model ?? "?",
+			thinking: run.thinking ?? "?",
+			...span,
+			commits: commitsDuring(pr, span.start, span.end),
+			edits: addEntries(emptyStats(), entries).edits.calls,
+			...(run.gateExit !== undefined ? { gateExit: run.gateExit } : {}),
+			...(run.readOnlyExit !== undefined ? { readOnlyExit: run.readOnlyExit } : {}),
+			...(run.setupExit !== undefined ? { setupExit: run.setupExit } : {}),
+			ended: Boolean(ended),
+		});
+	}
+	runs.sort((a, b) => Date.parse(a.start ?? "") - Date.parse(b.start ?? ""));
+	return { runs, search };
+}
+
 // ---------------------------------------------------------------- Cursor adapter log (pure)
 
 export interface CursorLogEntry {
@@ -286,7 +409,10 @@ export function cursorActivity(entries: readonly CursorLogEntry[], repoRoot: str
 
 // ---------------------------------------------------------------- decision (pure)
 
-export type Origin = "weaver" | "cursor";
+/** Who built the pull request: a supervised weaver session, Cursor's agent, or role runs of docker/pi-run.sh. */
+export const ORIGINS = ["weaver", "cursor", "role-runs"] as const;
+export type Origin = (typeof ORIGINS)[number];
+const isOrigin = (value: unknown): value is Origin => typeof value === "string" && (ORIGINS as readonly string[]).includes(value);
 
 export interface Facts {
 	origin: Origin;
@@ -298,6 +424,9 @@ export interface Facts {
 	/** Where Pi keeps this repository's sessions. */
 	piDir?: string;
 	piSessions: PiSession[];
+	/** Role runs in the window (origin role-runs only). */
+	roleRuns?: RoleRunLog[];
+	roleLogs?: RoleLogSearch;
 	cursor: CursorActivity;
 	local: { head?: string; matchesPr: boolean; dirty: boolean; gateConfig?: string; canRunCheck: boolean };
 	weaver: { config: string; commit: string; dirty: boolean; changedSinceWindowStart: boolean };
@@ -343,6 +472,26 @@ export function assess(facts: Facts): { aborts: string[]; warnings: string[] } {
 			);
 		if (!facts.cursor.gate.runs) warnings.push("no Cursor adapter gate record in the window: the gate result comes from CI only, and Cursor's transcript is the only session record");
 	}
+	if (facts.origin === "role-runs") {
+		const search = facts.roleLogs;
+		for (const dir of search?.missing ?? []) aborts.push(`role-log folder not found: ${dir}`);
+		if (!facts.roleRuns?.length) {
+			const where = search?.dirs.join(", ") || "the role-log folders";
+			const hint = search && !search.given ? `; without --role-logs only runs whose id names this repository's folder count${search.otherRepo ? ` (${search.otherRepo} other run(s) left out)` : ""}: give the caller's log folder with --role-logs` : "";
+			aborts.push(`no role run in ${where} overlaps the window: nothing to review the role runs by${hint}`);
+		}
+		if (search?.noStream.length)
+			warnings.push(`${search.noStream.length} role run(s) have a stderr log but no stream, left out (${search.noStream.map((log) => basename(log)).join(", ")})`);
+		const unfinished = (facts.roleRuns ?? []).filter((run) => !run.ended);
+		if (unfinished.length)
+			warnings.push(`${unfinished.length} role run(s) end without agent_end (${unfinished.map((run) => run.runId).join(", ")}): Pi was stopped or crashed, their numbers are partial`);
+		if (piChanged.length)
+			warnings.push(
+				`${piChanged.length} Pi session(s) on this machine changed files in this repository in the window (${piChanged.map((session) => basename(session.file)).join(", ")}): if that was work on this PR, a second agent worked on it; the caller confirms`,
+			);
+		if (facts.cursor.changedTurns.length)
+			warnings.push(`Cursor's agent changed files in this repository in the window (${facts.cursor.changedTurns.length} turn(s)): if that was work on this PR, a second agent worked on it; the caller confirms`);
+	}
 	const cursorGate = facts.origin === "cursor" && facts.cursor.gate.runs > 0;
 	const checks = facts.pr.checks.state;
 	if (!cursorGate && (checks === "pending" || checks === "none")) {
@@ -377,12 +526,33 @@ export function renderCollect(facts: Facts, verdict: { aborts: string[]; warning
 		);
 	}
 	lines.push(`- Origin: ${facts.origin}${facts.originDefault ? " (default, no --from)" : ""}`);
+	if (facts.roleLogs) lines.push(`- Role-log folders: ${facts.roleLogs.dirs.map((dir) => `\`${dir}\``).join(", ")} (${facts.roleLogs.given ? "from --role-logs" : "default: runs whose id names this repository"})`);
 	if (facts.window) lines.push(`- Window (${facts.window.source}): ${facts.window.start} → ${facts.window.end}`);
-	lines.push(`- Config under test: ${facts.weaver.config}`, `- Open field note: ${facts.fieldNote ?? "none"}`, "", "## Pi sessions in the window", "");
+	lines.push(`- Config under test: ${facts.weaver.config}`, `- Open field note: ${facts.fieldNote ?? "none"}`);
+	if (facts.origin === "role-runs") {
+		lines.push("", "## Role runs in the window", "");
+		const runs = facts.roleRuns ?? [];
+		if (runs.length) {
+			const exit = (code?: number) => (code === undefined ? "–" : String(code));
+			lines.push(
+				"| Stream | Role | Model | Thinking | Start → end | PR commits during it | Edits | Gate exit | Read-only exit | Pi finished |",
+				"| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+			);
+			for (const run of runs)
+				lines.push(
+					`| \`${run.stream}\` | ${run.role} | ${run.model} | ${run.thinking} | ${run.start} → ${run.end} | ${run.commits} | ${run.edits} | ${exit(run.gateExit)} | ${exit(run.readOnlyExit)} | ${run.ended ? "yes" : "no"} |`,
+				);
+			lines.push("", `Session report: \`node ${join(WEAVER, "scripts/session-report.ts")} ${runs.map((run) => run.stream).join(" ")}\``);
+		} else lines.push("None.");
+		const skipped = facts.roleLogs;
+		if (skipped && (skipped.plain || skipped.otherRepo)) lines.push("", `Left out: ${skipped.plain} plain run(s) without --role, ${skipped.otherRepo} run(s) of another repository.`);
+	}
+	lines.push("", "## Pi sessions in the window", "");
 	if (facts.piSessions.length) {
 		lines.push("| Session file | Start → end | PR commits during it | Edits |", "| --- | --- | ---: | ---: |");
 		for (const session of facts.piSessions) lines.push(`| \`${session.file}\` | ${session.start} → ${session.end} | ${session.commits} | ${session.edits} |`);
-		lines.push("", `After David confirms them: \`node ${join(WEAVER, "scripts/session-report.ts")} ${facts.piSessions.map((session) => session.file).join(" ")}\``);
+		if (facts.origin !== "role-runs")
+			lines.push("", `After David confirms them: \`node ${join(WEAVER, "scripts/session-report.ts")} ${facts.piSessions.map((session) => session.file).join(" ")}\``);
 	} else lines.push("None.");
 	const cursor = facts.cursor;
 	lines.push("", "## Cursor adapter in the window", "");
@@ -403,6 +573,7 @@ export function renderCollect(facts: Facts, verdict: { aborts: string[]; warning
 		);
 	lines.push("", "## Verdict", "");
 	if (verdict.aborts.length) lines.push("Cannot review:", ...verdict.aborts.map((reason) => `- ${reason}`));
+	else if (facts.origin === "role-runs") lines.push(`Ready to review: the role runs come from ${facts.roleLogs?.given ? "the caller (--role-logs)" : "this repository's run ids; David confirms them"}.`);
 	else lines.push("Ready to review once David confirms the sessions.");
 	if (verdict.warnings.length) lines.push("", "Warnings:", ...verdict.warnings.map((warning) => `- ${warning}`));
 	return lines.join("\n");
@@ -449,7 +620,7 @@ export function toRecord(value: unknown, source: string): ReviewRecord | FixReco
 	if (typeof data.date !== "string" || !DATE.test(data.date)) return `${source}: review without a date (YYYY-MM-DD)`;
 	if (typeof data.repo !== "string" || !data.repo) return `${source}: review without a repo`;
 	if (!Number.isInteger(data.pr)) return `${source}: review without a PR number`;
-	if (data.from !== "weaver" && data.from !== "cursor") return `${source}: review whose from is neither weaver nor cursor`;
+	if (!isOrigin(data.from)) return `${source}: review whose from is neither ${ORIGINS.slice(0, -1).join(", ")} nor ${ORIGINS.at(-1)}`;
 	const findings = Array.isArray(data.findings) ? data.findings : [];
 	for (const finding of findings) {
 		const record = (finding ?? {}) as Record<string, unknown>;
@@ -518,15 +689,26 @@ export interface PatternRow {
 
 export interface Patterns {
 	reviews: number;
+	/** The reviews counted, per origin. */
+	origins: Partial<Record<Origin, number>>;
+	/** Only reviews of this origin were counted (`patterns --from`). */
+	from?: Origin;
 	rows: PatternRow[];
 	/** Tags under "observe": the plan fixes them once they turn up in several PRs. */
 	observed: { tag: string; reviews: number; prs: string[]; known: boolean }[];
 }
 
-/** Counts lever and tag pairs over the last `last` reviews (by date); recurring = in two or more reviews. */
-export function countPatterns(records: readonly (ReviewRecord | FixRecord)[], last?: number): Patterns {
-	const allReviews = records.filter((record): record is ReviewRecord => record.kind === "review").sort((a, b) => a.date.localeCompare(b.date));
+/**
+ * Counts lever and tag pairs over the last `last` reviews (by date), of one origin when `from` is given;
+ * recurring = in two or more reviews. Fixes apply to every origin.
+ */
+export function countPatterns(records: readonly (ReviewRecord | FixRecord)[], last?: number, from?: Origin): Patterns {
+	const allReviews = records
+		.filter((record): record is ReviewRecord => record.kind === "review" && (!from || record.from === from))
+		.sort((a, b) => a.date.localeCompare(b.date));
 	const reviews = last ? allReviews.slice(-last) : allReviews;
+	const origins: Patterns["origins"] = {};
+	for (const review of reviews) origins[review.from] = (origins[review.from] ?? 0) + 1;
 	const fixes = records.filter((record): record is FixRecord => record.kind === "fix");
 	const rows = new Map<string, PatternRow>();
 	const observed = new Map<string, Patterns["observed"][number]>();
@@ -563,13 +745,19 @@ export function countPatterns(records: readonly (ReviewRecord | FixRecord)[], la
 	}
 	return {
 		reviews: reviews.length,
+		origins,
+		...(from ? { from } : {}),
 		rows: [...rows.values()].sort((a, b) => b.reviews - a.reviews || a.lever.localeCompare(b.lever) || a.tag.localeCompare(b.tag)),
 		observed: [...observed.values()].sort((a, b) => b.reviews - a.reviews || a.tag.localeCompare(b.tag)),
 	};
 }
 
 export function renderPatterns(patterns: Patterns, errors: readonly string[]): string {
-	const lines = ["# weaver-review patterns", "", `Reviews counted: ${patterns.reviews}. Recurring: in two or more reviews.`, ""];
+	const byOrigin = Object.entries(patterns.origins)
+		.map(([origin, count]) => `${origin} ${count}`)
+		.join(", ");
+	const counted = `${patterns.reviews}${patterns.from ? ` (${patterns.from} only)` : byOrigin ? ` (${byOrigin})` : ""}`;
+	const lines = ["# weaver-review patterns", "", `Reviews counted: ${counted}. Recurring: in two or more reviews.`, ""];
 	if (patterns.rows.length) {
 		lines.push("| Lever | Tag | Reviews | PRs | Last seen | After the latest fix |", "| --- | --- | ---: | --- | --- | --- |");
 		for (const row of patterns.rows) {
@@ -615,7 +803,7 @@ function readCursorLog(home: string): CursorLogEntry[] {
 	return [`${file}.1`, file].filter((path) => existsSync(path)).flatMap((path) => parseCursorLog(readFileSync(path, "utf-8")));
 }
 
-function collect(options: { origin: Origin; originDefault: boolean; pr?: string; since?: string; cwd: string }): Facts {
+function collect(options: { origin: Origin; originDefault: boolean; pr?: string; since?: string; cwd: string; roleLogs: string[] }): Facts {
 	const home = homedir();
 	const top = run("git", ["rev-parse", "--show-toplevel"], options.cwd);
 	const repoRoot = realpathSync(top.ok ? top.out : options.cwd);
@@ -651,6 +839,13 @@ function collect(options: { origin: Origin; originDefault: boolean; pr?: string;
 	const window = reviewWindow(pr, pr.commits[0] ? branchPointDate(pr.commits[0].oid, repoRoot) : undefined, options.since);
 	facts.window = window;
 	facts.piSessions = piSessions(repoRoot, window, pr);
+	if (options.origin === "role-runs") {
+		const given = options.roleLogs.length > 0;
+		const dirs = given ? options.roleLogs : [process.env.PI_RUN_LOG_DIR || join(WEAVER, "runs")];
+		const found = findRoleRuns(dirs, given, basename(repoRoot), window, pr);
+		facts.roleRuns = found.runs;
+		facts.roleLogs = found.search;
+	}
 	facts.cursor = cursorActivity(readCursorLog(home), repoRoot, window, home);
 	const head = run("git", ["rev-parse", "HEAD"], repoRoot);
 	const gateConfig = join(repoRoot, ".pi", "gate.json");
@@ -674,14 +869,16 @@ function reviewFiles(dir: string): string[] {
 
 // ---------------------------------------------------------------- CLI
 
-const USAGE = "usage: weaver-review.ts collect [--from weaver|cursor] [--pr <number|url>] [--since <date>] [--cwd DIR] [--json]\n       weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--json]";
+const USAGE =
+	"usage: weaver-review.ts collect [--from weaver|cursor|role-runs] [--role-logs DIR]… [--pr <number|url>] [--since <date>] [--cwd DIR] [--json]\n       weaver-review.ts patterns [--dir <reviews dir>] [--last <n>] [--from weaver|cursor|role-runs] [--json]";
 
 function main(argv: string[]): number {
 	const [command, ...rest] = argv;
-	const options: { origin?: string; pr?: string; since?: string; cwd: string; dir: string; last?: number; json: boolean } = {
+	const options: { origin?: string; pr?: string; since?: string; cwd: string; dir: string; last?: number; json: boolean; roleLogs: string[] } = {
 		cwd: process.cwd(),
 		dir: join(WEAVER, "field-notes", "reviews"),
 		json: false,
+		roleLogs: [],
 	};
 	for (let index = 0; index < rest.length; index++) {
 		const arg = rest[index];
@@ -690,6 +887,14 @@ function main(argv: string[]): number {
 		else if (arg === "--pr") options.pr = value();
 		else if (arg === "--since") options.since = value();
 		else if (arg === "--cwd") options.cwd = resolve(value());
+		else if (arg === "--role-logs") {
+			const dir = value();
+			if (!dir) {
+				console.error(`weaver-review.ts: --role-logs expects a folder\n${USAGE}`);
+				return 2;
+			}
+			options.roleLogs.push(resolve(dir));
+		}
 		else if (arg === "--dir") options.dir = resolve(value());
 		else if (arg === "--last") options.last = Number(value());
 		else if (arg === "--json") options.json = true;
@@ -702,10 +907,14 @@ function main(argv: string[]): number {
 		console.error(`weaver-review.ts: --since expects a date, e.g. 2026-11-20T09:30, got ${options.since}`);
 		return 2;
 	}
+	if (options.origin !== undefined && !isOrigin(options.origin)) {
+		console.error(`weaver-review.ts: --from expects weaver, cursor or role-runs, got ${options.origin}`);
+		return 2;
+	}
 	if (command === "collect") {
-		const origin = options.origin ?? "weaver";
-		if (origin !== "weaver" && origin !== "cursor") {
-			console.error(`weaver-review.ts: --from expects weaver or cursor, got ${origin}`);
+		const origin: Origin = isOrigin(options.origin) ? options.origin : "weaver";
+		if (options.roleLogs.length && origin !== "role-runs") {
+			console.error("weaver-review.ts: --role-logs needs --from role-runs");
 			return 2;
 		}
 		const facts = collect({ ...options, origin, originDefault: options.origin === undefined });
@@ -721,7 +930,11 @@ function main(argv: string[]): number {
 		const parsed = reviewFiles(options.dir).map((file) => parseRecords(readFileSync(file, "utf-8"), file));
 		const records = parsed.flatMap((result) => result.records);
 		const errors = parsed.flatMap((result) => result.errors);
-		const patterns = countPatterns(records, options.last);
+		if (options.roleLogs.length) {
+			console.error("weaver-review.ts: --role-logs belongs to collect");
+			return 2;
+		}
+		const patterns = countPatterns(records, options.last, isOrigin(options.origin) ? options.origin : undefined);
 		console.log(options.json ? JSON.stringify({ ...patterns, errors }, null, 2) : renderPatterns(patterns, errors));
 		return 0;
 	}

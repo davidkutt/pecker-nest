@@ -12,10 +12,17 @@ import {
 	encodeCwd,
 	type Entry,
 	fallbackLine,
+	isStream,
 	outcomeLine,
+	parseRunLog,
+	parseSession,
 	parseSince,
 	renderMarkdown,
+	runLogPath,
 	sessionFiles,
+	type StreamRecord,
+	streamEnded,
+	streamEntries,
 	totalCost,
 } from "../scripts/session-report.ts";
 
@@ -413,6 +420,163 @@ describe("session files", () => {
 		assert.match(markdown, /Failed edits: 1 of 2 \(50%\)/);
 		assert.match(markdown, /By agent: main 8 req/);
 		assert.doesNotMatch(markdown, /add rule D1/, "prompts never appear in the report");
+	});
+});
+
+describe("role runs: Pi's JSON event stream and the run log", () => {
+	const at = (second: number) => Date.parse("2026-11-30T10:00:00.000Z") + second * 1000;
+	const iso = (second: number) => new Date(at(second)).toISOString();
+	const WORKER = "openrouter/deepseek/deepseek-v4.1-flash-1017";
+	const call = (id: string, name: string, args: unknown) => ({ type: "toolCall", id, name, arguments: args });
+	const reply = (second: number, responseId: string, content: unknown[]) => ({
+		role: "assistant",
+		model: FLASH,
+		thinkingLevel: "high",
+		responseId,
+		stopReason: content.length ? "toolUse" : "stop",
+		usage: { input: 1000, output: 100, cacheRead: 9000, cacheWrite: 0, cost: { total: 0.01 } },
+		content,
+		timestamp: at(second),
+	});
+	const toolResult = (second: number, id: string, toolName: string, isError: boolean) => ({ role: "toolResult", toolCallId: id, toolName, isError, content: [{ type: "text", text: isError ? "Could not find the exact text" : "ok" }], timestamp: at(second) });
+	const appended = (second: number, entry: Entry): StreamRecord => ({ type: "entry_appended", entry: { id: `e${second}`, parentId: null, timestamp: iso(second), ...entry } as Entry });
+	const provider = (second: number, responseId: string) => appended(second, { type: "custom", customType: "weaver-provider", data: { responseId, provider: "Mock-deepseek", model: FLASH } });
+	/** A worker role run as `pi --mode json` prints it (docs/json.md): a failed edit, the gate red, one repair round, the gate green, one compaction. */
+	const stream: StreamRecord[] = [
+		{ type: "session", id: "01a2", timestamp: iso(0), cwd: "/workspace" },
+		appended(0, { type: "custom", customType: "weaver-checkpoint", data: { ref: "r", commit: "c" } }),
+		{ type: "agent_start" },
+		{ type: "turn_start" },
+		{ type: "message_start", message: { role: "user", content: "secret task text", timestamp: at(1) } },
+		{ type: "message_end", message: { role: "user", content: "secret task text", timestamp: at(1) } },
+		{ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } as never },
+		{ type: "message_update", assistantMessageEvent: { type: "toolcall_start" } } as never,
+		{ type: "message_end", message: reply(2, "g1", [call("c1", "edit", { path: "a.ts" })]) as never },
+		{ type: "tool_execution_start", toolCallId: "c1", toolName: "edit" } as never,
+		{ type: "tool_execution_end", toolCallId: "c1", toolName: "edit", isError: true } as never,
+		{ type: "message_start", message: toolResult(3, "c1", "edit", true) as never },
+		{ type: "message_end", message: toolResult(3, "c1", "edit", true) as never },
+		provider(3, "g1"),
+		{ type: "turn_end" },
+		{ type: "turn_start" },
+		{ type: "message_end", message: reply(4, "g2", [call("c2", "write", { path: "value.txt" })]) as never },
+		{ type: "message_end", message: toolResult(5, "c2", "write", false) as never },
+		provider(5, "g2"),
+		{ type: "turn_end" },
+		{ type: "message_end", message: reply(6, "g3", []) as never },
+		provider(6, "g3"),
+		{ type: "agent_end" },
+		appended(7, { type: "custom", customType: "quality-gate", data: { ok: false, rounds: 0 } }),
+		appended(7, { type: "custom_message", customType: "quality-gate", content: "[quality-gate] `node check.js` failed with exit code 1. Repair round 1 of 2." }),
+		{ type: "agent_start" },
+		{ type: "message_end", message: reply(8, "g4", [call("c3", "write", { path: "value.txt" })]) as never },
+		{ type: "message_end", message: toolResult(9, "c3", "write", false) as never },
+		provider(9, "g4"),
+		{ type: "compaction_start" },
+		{ type: "compaction_end", result: { usage: { cost: { total: 0.002 } } }, aborted: false },
+		{ type: "message_end", message: reply(10, "g5", []) as never },
+		provider(10, "g5"),
+		{ type: "agent_end" },
+		appended(11, { type: "custom", customType: "quality-gate", data: { ok: true, rounds: 1 } }),
+		{ type: "agent_settled", aborted: false },
+	];
+	const RUN_LOG = [
+		"=== models: pi update --models",
+		"=== models exit: 0",
+		`=== role: worker model: ${WORKER} thinking: high`,
+		"[quality-gate] something on stderr",
+		"=== gate: node check.js",
+		"value.txt is not ok",
+		"=== gate exit: 0",
+	].join("\n");
+
+	it("tells a stream from a session file", () => {
+		assert.equal(isStream(stream), true);
+		assert.equal(isStream(session), false);
+	});
+
+	it("reads a stream as the session it stands for: tools, failed edits, gates, compactions, providers", () => {
+		const entries = streamEntries(stream);
+		assert.deepEqual(
+			entries.map((entry) => entry.message?.role ?? entry.customType ?? entry.type),
+			["session", "weaver-checkpoint", "user", "assistant", "toolResult", "weaver-provider", "assistant", "toolResult", "weaver-provider", "assistant", "weaver-provider", "quality-gate", "quality-gate", "assistant", "toolResult", "weaver-provider", "compaction", "assistant", "weaver-provider", "quality-gate"],
+		);
+		assert.equal(entries[0].timestamp, iso(0));
+		assert.equal(entries.at(-1)?.timestamp, iso(11));
+		const stats = addEntries(emptyStats(), entries);
+		assert.equal(stats.prompts, 1);
+		assert.deepEqual(stats.tools, { edit: { calls: 1, failed: 1, blocked: 0 }, write: { calls: 2, failed: 0, blocked: 0 } });
+		assert.deepEqual(stats.edits, { calls: 3, failed: 1 });
+		assert.deepEqual(stats.gate, { runs: 2, green: 1, red: 1, repairs: 1, handedBack: 0 });
+		assert.equal(stats.compactions, 1);
+		assert.equal(stats.checkpoints, 1);
+		assert.equal(stats.models[FLASH].requests, 5);
+		assert.deepEqual(stats.providers[FLASH]["Mock-deepseek"], { requests: 5, errors: 0, failedTools: 1, failedEdits: 1 });
+		assert.ok(Math.abs(totalCost(stats) - 0.052) < 1e-9, "the compaction's usage counts as other cost");
+	});
+
+	it("knows whether Pi finished its run", () => {
+		assert.equal(streamEnded(stream), true);
+		assert.equal(streamEnded(stream.slice(0, -1)), true, "agent_end without agent_settled");
+		const stopped = stream.slice(0, stream.findIndex((record) => record.type === "compaction_start"));
+		assert.equal(streamEnded(stopped), false, "stopped in the repair round, after agent_start");
+		assert.equal(streamEnded([{ type: "session" }]), false);
+	});
+
+	it("reads role, model, thinking and exit codes from the run log, never a command or its output", () => {
+		const log = parseRunLog(RUN_LOG);
+		assert.deepEqual(log, { modelsExit: 0, role: "worker", model: WORKER, thinking: "high", gateExit: 0 });
+		assert.deepEqual(parseRunLog("=== setup: pnpm install\n=== setup exit: 1\n"), { setupExit: 1 }, "a plain run has no role");
+		assert.deepEqual(parseRunLog("=== role: scout model: m thinking: low\n=== read-only: scout changed 1 tracked file:\n  a.ts\n=== read-only exit: 4\n"), { role: "scout", model: "m", thinking: "low", readOnlyExit: 4 });
+		assert.equal(runLogPath("/runs/20261130-100000-workspace-worker.jsonl"), "/runs/20261130-100000-workspace-worker.stderr.log");
+	});
+
+	it("reports a role run's stream with the caller's model instead of router switches", () => {
+		const dir = mkdtempSync(join(tmpdir(), "weaver-report-run-"));
+		dirs.push(dir);
+		const file = join(dir, "20261130-100000-workspace-worker.jsonl");
+		writeFileSync(file, `${stream.map((record) => JSON.stringify(record)).join("\n")}\n`);
+		writeFileSync(runLogPath(file), RUN_LOG);
+		assert.equal(parseSession(file).length, 20);
+		const report = buildReport([file]);
+		assert.deepEqual(report.sessions[0], {
+			file,
+			cwd: "/workspace",
+			start: iso(0),
+			end: iso(11),
+			subagentRuns: 0,
+			run: { modelsExit: 0, role: "worker", model: WORKER, thinking: "high", gateExit: 0, ended: true },
+		});
+		assert.deepEqual(report.stats.edits, { calls: 3, failed: 1 });
+		const markdown = renderMarkdown(report);
+		assert.match(markdown, new RegExp(`role run worker on ${WORKER}, thinking high \\(the caller's choice\\), gate exit 0`));
+		assert.match(markdown, /Role run\(s\): the caller chose the model, the router does not switch\./);
+		assert.match(markdown, new RegExp(`Models the caller chose:\n\n- worker: ${WORKER}, thinking high`));
+		assert.match(markdown, /Failed edits: 1 of 3 \(33%\)/);
+		assert.match(markdown, /Quality gate: 2 run\(s\), 1 green, 1 red, 1 repair round\(s\)/);
+		for (const secret of ["secret task text", "node check.js", "value.txt is not ok", "something on stderr"]) assert.doesNotMatch(markdown, new RegExp(secret));
+	});
+
+	it("says when a stream has no run log, and when Pi did not finish", () => {
+		const dir = mkdtempSync(join(tmpdir(), "weaver-report-run-"));
+		dirs.push(dir);
+		const file = join(dir, "20261130-100000-undertext.jsonl");
+		const stopped = stream.slice(0, stream.findIndex((record) => record.type === "compaction_start"));
+		writeFileSync(file, stopped.map((record) => JSON.stringify(record)).join("\n"));
+		const report = buildReport([file]);
+		assert.deepEqual(report.sessions[0].run, { ended: false });
+		const markdown = renderMarkdown(report);
+		assert.match(markdown, /headless run, the stream ends without agent_end \(Pi stopped or crashed: the numbers are partial\)/);
+		assert.match(markdown, /No switch to the strong model/);
+	});
+
+	it("leaves the report of a session file as it was", () => {
+		const dir = mkdtempSync(join(tmpdir(), "weaver-report-run-"));
+		dirs.push(dir);
+		const file = join(dir, "s.jsonl");
+		writeFileSync(file, session.map((entry) => JSON.stringify(entry)).join("\n"));
+		writeFileSync(runLogPath(file), RUN_LOG);
+		assert.equal("run" in buildReport([file]).sessions[0], false, "a run log beside a session file does not make it a run");
 	});
 });
 

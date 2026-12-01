@@ -13,8 +13,10 @@ import {
 	type CursorLogEntry,
 	emptyActivity,
 	type Facts,
+	findRoleRuns,
 	isRepo,
 	LEVERS,
+	namesRepo,
 	overlaps,
 	parseCursorLog,
 	parsePrRef,
@@ -25,6 +27,7 @@ import {
 	renderCollect,
 	renderPatterns,
 	reviewWindow,
+	type RoleRunLog,
 	summarizeChecks,
 	TAGS,
 	toRecord,
@@ -173,6 +176,103 @@ describe("Pi sessions", () => {
 	});
 });
 
+/**
+ * The two files docker/pi-run.sh leaves for a run: `<run_id>.jsonl` (Pi's JSON event stream, docs/json.md)
+ * and `<run_id>.stderr.log` (docker/task.sh's marker lines). `role` undefined makes a plain run.
+ */
+function writeRun(dir: string, runId: string, options: { role?: string; stamps: [string, string]; edits?: number; ended?: boolean; stream?: boolean; gateExit?: number; readOnlyExit?: number }) {
+	mkdirSync(dir, { recursive: true });
+	const [start, end] = options.stamps;
+	const records: unknown[] = [
+		{ type: "session", version: 3, id: `id-${runId}`, timestamp: start, cwd: "/workspace" },
+		{ type: "agent_start" },
+		{ type: "message_end", message: { role: "user", content: "the caller's task", timestamp: Date.parse(start) } },
+	];
+	for (let index = 0; index < (options.edits ?? 0); index++) {
+		records.push({ type: "message_update", assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, id: `c${index}`, toolName: "edit" } });
+		records.push({ type: "message_end", message: { role: "assistant", model: "deepseek/deepseek-v4.1-flash-1017", content: [{ type: "toolCall", id: `c${index}`, name: "edit", arguments: { path: `f${index}` } }], timestamp: Date.parse(start) } });
+		records.push({ type: "message_end", message: { role: "toolResult", toolCallId: `c${index}`, toolName: "edit", isError: false, content: [{ type: "text", text: "ok" }], timestamp: Date.parse(start) } });
+	}
+	records.push({ type: "message_end", message: { role: "assistant", model: "deepseek/deepseek-v4.1-flash-1017", content: [{ type: "text", text: "report" }], timestamp: Date.parse(end) } });
+	if (options.ended !== false) records.push({ type: "agent_end", messages: [], willRetry: false }, { type: "agent_settled", aborted: false });
+	const log = ["=== models: pi update --models", "=== models exit: 0"];
+	if (options.role) log.push(`=== role: ${options.role} model: openrouter/deepseek/deepseek-v4.1-flash-1017 thinking: high`);
+	if (options.gateExit !== undefined) log.push("=== gate: node check.js", "secret check output", `=== gate exit: ${options.gateExit}`);
+	if (options.readOnlyExit !== undefined) log.push(`=== read-only exit: ${options.readOnlyExit}`);
+	writeFileSync(join(dir, `${runId}.stderr.log`), `${log.join("\n")}\n`);
+	if (options.stream === false) return;
+	const file = join(dir, `${runId}.jsonl`);
+	writeFileSync(file, `${records.map((record) => JSON.stringify(record)).join("\n")}\n`);
+	const time = new Date(end);
+	utimesSync(file, time, time);
+}
+
+/** A caller's log folder with one job: role runs inside and outside the window, a plain run, a run without stream, one Pi did not finish. */
+function callerLogs(): string {
+	const root = tempDir("weaver-review-role-logs-");
+	const job = join(root, "job-42");
+	writeRun(join(root, "job-41"), "20261119-090000-workspace-worker", { role: "worker", stamps: ["2026-11-19T09:00:00Z", "2026-11-19T09:30:00Z"], edits: 2, gateExit: 0 });
+	writeRun(job, "20261120-081000-workspace-scout", { role: "scout", stamps: ["2026-11-20T08:10:00Z", "2026-11-20T08:20:00Z"], readOnlyExit: 0 });
+	writeRun(job, "20261120-083000-workspace", { stamps: ["2026-11-20T08:30:00Z", "2026-11-20T08:40:00Z"], edits: 1, gateExit: 0 });
+	writeRun(job, "20261120-084000-workspace-planner", { role: "planner", stamps: ["2026-11-20T08:40:00Z", "2026-11-20T08:50:00Z"], stream: false });
+	writeRun(join(job, "task-1"), "20261120-090000-workspace-worker", { role: "worker", stamps: ["2026-11-20T09:00:00Z", "2026-11-20T10:02:00Z"], edits: 3, gateExit: 0 });
+	writeRun(join(job, "task-1"), "20261120-100500-workspace-reviewer", { role: "reviewer", stamps: ["2026-11-20T10:05:00Z", "2026-11-20T10:20:00Z"], ended: false, readOnlyExit: 0 });
+	return root;
+}
+
+describe("role runs", () => {
+	it("knows pi-run.sh's run id for a role run against a repository folder", () => {
+		assert.equal(namesRepo("20261120-090000-undertext-worker", "undertext"), true);
+		assert.equal(namesRepo("20261120-090000-under.text-scout", "under.text"), true);
+		assert.equal(namesRepo("20261120-090000-underXtext-scout", "under.text"), false, "the folder name is literal");
+		assert.equal(namesRepo("20261120-090000-undertext", "undertext"), false, "a plain run");
+		assert.equal(namesRepo("20261120-090000-workspace-worker", "undertext"), false);
+		assert.equal(namesRepo("20261120-090000-undertext-writer", "undertext"), false);
+	});
+
+	it("lists the caller's role runs in the window, recursively, with role, model, edits and exit codes", () => {
+		const root = callerLogs();
+		const { runs, search } = findRoleRuns([root], true, "undertext", window, pr);
+		assert.deepEqual(
+			runs.map((run) => [run.runId, run.role, run.edits, run.commits, run.gateExit, run.readOnlyExit, run.ended]),
+			[
+				["20261120-081000-workspace-scout", "scout", 0, 0, undefined, 0, true],
+				["20261120-090000-workspace-worker", "worker", 3, 1, 0, undefined, true],
+				["20261120-100500-workspace-reviewer", "reviewer", 0, 0, undefined, 0, false],
+			],
+		);
+		const worker = runs[1];
+		assert.equal(worker.stream, join(root, "job-42", "task-1", "20261120-090000-workspace-worker.jsonl"));
+		assert.equal(worker.log, join(root, "job-42", "task-1", "20261120-090000-workspace-worker.stderr.log"));
+		assert.equal(worker.model, "openrouter/deepseek/deepseek-v4.1-flash-1017");
+		assert.equal(worker.thinking, "high");
+		assert.deepEqual([worker.start, worker.end], ["2026-11-20T09:00:00Z", "2026-11-20T10:02:00.000Z"], "from the session header and the last message");
+		assert.deepEqual(search.missing, []);
+		assert.equal(search.plain, 1, "the run without === role:");
+		assert.deepEqual(search.noStream, [join(root, "job-42", "20261120-084000-workspace-planner.stderr.log")]);
+		assert.equal(search.otherRepo, 0, "--role-logs keeps every run id");
+		assert.equal(JSON.stringify(runs).includes("secret check output") || JSON.stringify(runs).includes("the caller's task"), false, "no output or task text");
+	});
+
+	it("keeps only runs that name the repository's folder without --role-logs", () => {
+		const root = callerLogs();
+		writeRun(root, "20261120-093000-undertext-worker", { role: "worker", stamps: ["2026-11-20T09:30:00Z", "2026-11-20T09:40:00Z"], edits: 1, gateExit: 2 });
+		const { runs, search } = findRoleRuns([root], false, "undertext", window, pr);
+		assert.deepEqual(
+			runs.map((run) => [run.runId, run.gateExit]),
+			[["20261120-093000-undertext-worker", 2]],
+		);
+		assert.equal(search.otherRepo, 5);
+		assert.deepEqual(search.noStream, [], "a run of another repository is not counted as missing its stream");
+	});
+
+	it("names a --role-logs folder that does not exist", () => {
+		const missing = join(tempDir("weaver-review-role-logs-"), "nope");
+		assert.deepEqual(findRoleRuns([missing], true, "undertext", window, pr).search.missing, [missing]);
+		assert.deepEqual(findRoleRuns([missing], false, "undertext", window, pr).search.missing, [], "the default folder may be missing");
+	});
+});
+
 describe("Cursor adapter log", () => {
 	const at = (minute: number) => `2026-11-20T10:${String(minute).padStart(2, "0")}:00.000Z`;
 	const log: CursorLogEntry[] = [
@@ -287,6 +387,76 @@ describe("assess", () => {
 	});
 });
 
+describe("assess role runs", () => {
+	const run = (overrides: Partial<RoleRunLog> = {}): RoleRunLog => ({
+		stream: "/logs/job/20261120-090000-workspace-worker.jsonl",
+		log: "/logs/job/20261120-090000-workspace-worker.stderr.log",
+		runId: "20261120-090000-workspace-worker",
+		role: "worker",
+		model: "openrouter/deepseek/deepseek-v4.1-flash-1017",
+		thinking: "high",
+		start: "2026-11-20T09:00:00Z",
+		end: "2026-11-20T09:55:00Z",
+		commits: 0,
+		edits: 3,
+		gateExit: 0,
+		ended: true,
+		...overrides,
+	});
+	const search = { dirs: ["/logs/job"], given: true, missing: [], plain: 0, noStream: [], otherRepo: 0 };
+	const roleFacts = (overrides: Partial<Facts> = {}) => facts({ origin: "role-runs", piSessions: [], roleRuns: [run()], roleLogs: search, ...overrides });
+
+	it("is ready with the caller's role runs and no host session, and asks nothing about them", () => {
+		assert.deepEqual(assess(roleFacts()), { aborts: [], warnings: [] });
+	});
+
+	it("stops when no role run overlaps the window, or a --role-logs folder is missing", () => {
+		assert.match(assess(roleFacts({ roleRuns: [] })).aborts.join("\n"), /no role run in \/logs\/job overlaps the window/);
+		const missing = assess(roleFacts({ roleLogs: { ...search, missing: ["/logs/typo"] } }));
+		assert.deepEqual(missing.aborts, ["role-log folder not found: /logs/typo"]);
+		const byName = assess(roleFacts({ roleRuns: [], roleLogs: { ...search, dirs: ["/weaver/runs"], given: false, otherRepo: 3 } }));
+		assert.match(byName.aborts.join("\n"), /only runs whose id names this repository's folder count \(3 other run\(s\) left out\): give the caller's log folder with --role-logs/);
+	});
+
+	it("warns about runs without stream, runs Pi did not finish, and another agent's changes", () => {
+		const cursor = { ...emptyActivity(), changedTurns: ["2026-11-20T10:00:00.000Z"] };
+		const verdict = assess(
+			roleFacts({
+				roleRuns: [run(), run({ runId: "20261120-100500-workspace-reviewer", role: "reviewer", edits: 0, ended: false })],
+				roleLogs: { ...search, noStream: ["/logs/job/20261120-084000-workspace-planner.stderr.log"] },
+				piSessions: [{ file: "/s/mine.jsonl", start: "2026-11-20T09:00:00Z", end: "2026-11-20T09:10:00Z", commits: 0, edits: 2 }],
+				cursor,
+			}),
+		);
+		assert.deepEqual(verdict.aborts, []);
+		const text = verdict.warnings.join("\n");
+		assert.match(text, /1 role run\(s\) have a stderr log but no stream, left out \(20261120-084000-workspace-planner\.stderr\.log\)/);
+		assert.match(text, /1 role run\(s\) end without agent_end \(20261120-100500-workspace-reviewer\): Pi was stopped or crashed/);
+		assert.match(text, /1 Pi session\(s\) on this machine changed files .*mine\.jsonl/);
+		assert.match(text, /Cursor's agent changed files in this repository in the window \(1 turn\(s\)\)/);
+		assert.doesNotMatch(text, /David confirms whether they belong/, "role runs are confirmed by the caller");
+	});
+
+	it("keeps the final gate state from CI or a local check", () => {
+		const running = { ...pr, checks: summarizeChecks([{ status: "IN_PROGRESS" }]) };
+		const elsewhere = { head: "d4", matchesPr: false, dirty: false, gateConfig: `${REPO}/.pi/gate.json`, canRunCheck: false };
+		assert.match(assess(roleFacts({ pr: running, local: elsewhere })).aborts.join("\n"), /CI is still running and the check cannot be repeated locally/);
+	});
+
+	it("lists the role runs in their own table and points the session report at their streams", () => {
+		const f = roleFacts({ roleRuns: [run(), run({ stream: "/logs/job/r.jsonl", role: "reviewer", edits: 0, gateExit: undefined, readOnlyExit: 4, commits: 1, ended: false })] });
+		const text = renderCollect(f, assess(f));
+		assert.match(text, /^- Origin: role-runs$/m);
+		assert.match(text, /^- Role-log folders: `\/logs\/job` \(from --role-logs\)$/m);
+		assert.match(text, /## Role runs in the window/);
+		assert.match(text, /\| `\/logs\/job\/20261120-090000-workspace-worker\.jsonl` \| worker \| openrouter\/deepseek\/deepseek-v4\.1-flash-1017 \| high \| 2026-11-20T09:00:00Z → 2026-11-20T09:55:00Z \| 0 \| 3 \| 0 \| – \| yes \|/);
+		assert.match(text, /\| `\/logs\/job\/r\.jsonl` \| reviewer \| .* \| 1 \| 0 \| – \| 4 \| no \|/);
+		assert.match(text, /Session report: `node .*scripts\/session-report\.ts \/logs\/job\/20261120-090000-workspace-worker\.jsonl \/logs\/job\/r\.jsonl`/);
+		assert.match(text, /Ready to review: the role runs come from the caller \(--role-logs\)\./);
+		assert.doesNotMatch(text, /once David confirms the sessions/);
+	});
+});
+
 describe("collect output", () => {
 	it("holds counts, dates and paths, not titles or commit messages", () => {
 		const text = renderCollect(facts(), assess(facts()));
@@ -337,6 +507,25 @@ describe("saved reviews", () => {
 		assert.match(String(toRecord({ kind: "fix", date: "2026-11-20", lever: "task" }, "x")), /fix without a tag/);
 		assert.match(String(toRecord({ kind: "note" }, "x")), /neither review nor fix/);
 		assert.match(String(toRecord({ kind: "review", date: "2026-11-20", repo: "u", pr: 1, from: "pi", findings: [] }, "x")), /from is neither/);
+	});
+
+	it("reads a review of role runs and counts the origins apart", () => {
+		const roleReview = JSON.stringify({ kind: "review", date: "2026-11-25", repo: "undertext", pr: 16, from: "role-runs", findings: [{ lever: "config", tag: "late-escalation" }, { lever: "instructions", tag: "tests-not-run" }], observe: [] });
+		const parsed = parseRecords([review("2026-11-24", 15, [["instructions", "tests-not-run"]]), roleReview, JSON.stringify({ kind: "fix", date: "2026-11-20", lever: "instructions", tag: "tests-not-run" })].join("\n"), "/r/all.jsonl");
+		assert.deepEqual(parsed.errors, []);
+		assert.equal((parsed.records[1] as { from: string }).from, "role-runs");
+		const all = countPatterns(parsed.records);
+		assert.equal(all.reviews, 2);
+		assert.deepEqual(all.origins, { weaver: 1, "role-runs": 1 });
+		assert.equal(all.rows.find((row) => row.tag === "tests-not-run")?.reviews, 2);
+		assert.match(renderPatterns(all, []), /Reviews counted: 2 \(weaver 1, role-runs 1\)\./);
+		const roleOnly = countPatterns(parsed.records, undefined, "role-runs");
+		assert.equal(roleOnly.reviews, 1);
+		assert.equal(roleOnly.from, "role-runs");
+		assert.deepEqual(roleOnly.rows.map((row) => row.tag).sort(), ["late-escalation", "tests-not-run"]);
+		assert.deepEqual(roleOnly.rows.find((row) => row.tag === "tests-not-run")?.fix, { date: "2026-11-20", ref: undefined, reviewsAfter: 1, seenAfter: 1 }, "fixes apply to every origin");
+		assert.match(renderPatterns(roleOnly, []), /Reviews counted: 1 \(role-runs only\)\./);
+		assert.equal(countPatterns(parsed.records, undefined, "weaver").reviews, 1);
 	});
 
 	it("counts lever and tag pairs, recurring ones and what a fix changed", () => {
@@ -447,12 +636,93 @@ describe("CLI", () => {
 		assert.match(text.stdout, /^- Origin: weaver \(default, no --from\)$/m);
 	});
 
+	it("collects a role-run pull request from the caller's log folder, without a host session", () => {
+		// The caller's clone: its folder is named workspace, like every clone of David's orchestrator.
+		const repo = join(realpathSync(tempDir("weaver-review-clone-")), "workspace");
+		mkdirSync(repo);
+		const git = (args: string[], date: string) =>
+			spawnSync("git", args, {
+				cwd: repo,
+				encoding: "utf-8",
+				env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com", GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+			});
+		git(["init", "-q", "-b", "main"], "2026-11-20T08:00:00Z");
+		const commit = (name: string, date: string) => {
+			writeFileSync(join(repo, name), name);
+			git(["add", name], date);
+			git(["commit", "-q", "-m", name], date);
+			return git(["rev-parse", "HEAD"], date).stdout.trim();
+		};
+		commit("base", "2026-11-20T08:00:00Z");
+		const first = commit("a", "2026-11-20T10:00:00Z");
+		const head = commit("b", "2026-11-20T11:00:00Z");
+		const bin = tempDir("weaver-review-bin-");
+		const view = { ...ghJson, headRefOid: head, commits: [{ oid: first, committedDate: "2026-11-20T10:00:00Z" }, { oid: head, committedDate: "2026-11-20T11:00:00Z" }] };
+		writeFileSync(join(bin, "view.json"), JSON.stringify(view));
+		writeFileSync(join(bin, "gh"), `#!/bin/sh\n[ "$1 $2" = "pr view" ] && exec cat "${join(bin, "view.json")}"\nexit 1\n`);
+		chmodSync(join(bin, "gh"), 0o755);
+		const logs = callerLogs();
+		const env = { HOME: tempDir("weaver-review-home-"), PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, PI_CODING_AGENT_SESSION_DIR: tempDir("weaver-review-pi-") };
+		const collect = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, "collect", ...args], { cwd: tempDir("weaver-review-elsewhere-"), encoding: "utf-8", env });
+
+		const result = collect("--from", "role-runs", "--role-logs", logs, "--cwd", repo, "--pr", "12", "--json");
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const collected = JSON.parse(result.stdout);
+		assert.equal(collected.origin, "role-runs");
+		assert.deepEqual(collected.piSessions, []);
+		assert.deepEqual(
+			collected.roleRuns.map((run: RoleRunLog) => [run.role, run.commits, run.edits, run.ended]),
+			[
+				["scout", 0, 0, true],
+				["worker", 1, 3, true],
+				["reviewer", 0, 0, false],
+			],
+		);
+		assert.deepEqual(collected.roleLogs.dirs, [logs]);
+		assert.equal(collected.roleLogs.given, true);
+		assert.equal(collected.local.matchesPr, true);
+		assert.deepEqual(collected.aborts, []);
+		assert.match(collected.warnings.join("\n"), /stderr log but no stream/);
+		assert.match(collected.warnings.join("\n"), /end without agent_end/);
+		assert.equal(result.stdout.includes("secret check output") || result.stdout.includes("the caller's task"), false);
+
+		const text = collect("--from", "role-runs", "--role-logs", logs, "--cwd", repo, "--pr", "12");
+		assert.match(text.stdout, /## Role runs in the window/);
+		assert.match(text.stdout, /Ready to review: the role runs come from the caller/);
+
+		// Without --role-logs: ${PI_RUN_LOG_DIR:-<weaver>/runs}, runs whose id names the clone's folder.
+		const byName = spawnSync(process.execPath, [SCRIPT, "collect", "--from", "role-runs", "--cwd", repo, "--pr", "12", "--json"], { encoding: "utf-8", env: { ...env, PI_RUN_LOG_DIR: logs } });
+		assert.equal(byName.status, 0, byName.stdout + byName.stderr);
+		assert.equal(JSON.parse(byName.stdout).roleRuns.length, 3);
+		assert.equal(JSON.parse(byName.stdout).roleLogs.given, false);
+
+		const none = collect("--from", "role-runs", "--role-logs", join(logs, "job-41"), "--cwd", repo, "--pr", "12");
+		assert.equal(none.status, 1, "no role run in the window");
+		assert.match(none.stdout, /Cannot review:\n- no role run in .*job-41 overlaps the window/);
+		assert.equal(collect("--from", "role-runs", "--role-logs", join(logs, "typo"), "--cwd", repo, "--pr", "12").status, 1);
+	});
+
+	it("takes --role-logs only with --from role-runs, and --from for patterns", () => {
+		const wrong = spawnSync(process.execPath, [SCRIPT, "collect", "--role-logs", "/tmp"], { encoding: "utf-8" });
+		assert.equal(wrong.status, 2);
+		assert.match(wrong.stderr, /--role-logs needs --from role-runs/);
+		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--from", "cursor", "--role-logs", "/tmp"], { encoding: "utf-8" }).status, 2);
+		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--from", "role-runs", "--role-logs"], { encoding: "utf-8" }).status, 2);
+		const dir = tempDir("weaver-review-reviews-");
+		const record = (pr: number, from: string) => JSON.stringify({ kind: "review", date: "2026-11-20", repo: "undertext", pr, from, findings: [{ lever: "task", tag: "scope-creep" }] });
+		writeFileSync(join(dir, "reviews.jsonl"), `${record(12, "weaver")}\n${record(13, "role-runs")}\n`);
+		const result = spawnSync(process.execPath, [SCRIPT, "patterns", "--dir", dir, "--from", "role-runs", "--json"], { encoding: "utf-8" });
+		assert.equal(result.status, 0, result.stderr);
+		assert.deepEqual(JSON.parse(result.stdout).rows[0].prs, ["undertext#13"]);
+		assert.equal(spawnSync(process.execPath, [SCRIPT, "patterns", "--dir", dir, "--from", "pi"], { encoding: "utf-8" }).status, 2);
+	});
+
 	it("rejects unknown commands, arguments and a bad --last", () => {
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "review"], { encoding: "utf-8" }).status, 2);
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--frm", "weaver"], { encoding: "utf-8" }).status, 2);
 		const pi = spawnSync(process.execPath, [SCRIPT, "collect", "--from", "pi"], { encoding: "utf-8" });
 		assert.equal(pi.status, 2);
-		assert.match(pi.stderr, /--from expects weaver or cursor, got pi/);
+		assert.match(pi.stderr, /--from expects weaver, cursor or role-runs, got pi/);
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "patterns", "--last", "0"], { encoding: "utf-8" }).status, 2);
 		assert.equal(spawnSync(process.execPath, [SCRIPT, "collect", "--since", "yesterday-ish"], { encoding: "utf-8" }).status, 2);
 	});

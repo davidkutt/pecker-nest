@@ -5,7 +5,8 @@
  * project trust, the escalation router, the safety gate inside a subagent, the review chain's
  * model assignment, a session and a scout role run whose knowledge-base server is registered but not
  * running, and the knowledge base on a QMD mock: the main session and a scout role run query it,
- * a reviewer role run never reaches it.
+ * a reviewer role run never reaches it. A worker role run's JSON event stream gives the same session
+ * report as its session file (weaver-review reads role runs from the stream).
  *
  *   npm run e2e                 # uses `pi` from PATH
  *   PI_BIN=/path/to/pi npm run e2e
@@ -205,6 +206,13 @@ function respondAsSubagent(role: string, request: MockRequest): Reply {
 	const step = request.stepInScenario;
 	if (request.scenario === "child" && role === "worker") {
 		return step === 0 ? tool("bash", { command: "rm -rf build" }) : say("Implemented nothing: rm -rf was blocked.");
+	}
+	// A worker role run with a failed edit, the gate red once and one repair round.
+	if (request.scenario === "role-stream" && role === "worker") {
+		if (step === 0) return tool("edit", { path: "missing.txt", edits: [{ oldText: "x", newText: "y" }] });
+		if (step === 1) return tool("write", { path: "value.txt", content: "bad\n" });
+		if (request.lastUserText.includes("Repair round 1 of 2") && step === 3) return tool("write", { path: "value.txt", content: "ok\n" });
+		return say(step === 2 ? "done" : "fixed");
 	}
 	// A scout role run (test 14 without Docker) queries the knowledge base when it has the tool.
 	if (request.scenario?.startsWith("kb-") && role === "scout" && step === 0 && request.toolNames.includes("mcp__kb__query")) {
@@ -905,6 +913,40 @@ const scenarios: [string, () => Promise<void>][] = [
 				writeAgentMcp(agentDir, KB_DOWN_URL);
 				await qmd.stop();
 			}
+		},
+	],
+	[
+		"a worker role run's JSON event stream gives the same session report as its session file (role-run reviews)",
+		async () => {
+			const repo = makeRepo("role-stream", {});
+			const sessions = join(root, "role-stream-sessions");
+			const args = roleRunArgs("worker", "[scenario:role-stream] set value.txt to ok");
+			args[args.indexOf(join(root, "role-sessions"))] = sessions;
+			const run = await runPi(repo, args);
+			assert.equal(run.code, 0, run.stderr);
+			// What docker/pi-run.sh leaves on the host: the stream and the stderr log, no session file.
+			const logs = join(root, "role-stream-runs");
+			mkdirSync(logs, { recursive: true });
+			const stream = join(logs, "20261130-100000-role-stream-worker.jsonl");
+			writeFileSync(stream, run.stdout);
+			writeFileSync(stream.replace(/\.jsonl$/, ".stderr.log"), `=== models exit: 0\n=== role: worker model: openrouter/${FLASH} thinking: high\n=== gate: node check.js\n=== gate exit: 0\n`);
+			const files = readdirSync(sessions).filter((name) => name.endsWith(".jsonl"));
+			assert.equal(files.length, 1, "--session-dir keeps one flat session file");
+			const report = (file: string) => {
+				const result = spawnSync(process.execPath, [join(WEAVER, "scripts/session-report.ts"), "--json", file], { encoding: "utf-8" });
+				assert.equal(result.status, 0, result.stderr);
+				return JSON.parse(result.stdout);
+			};
+			const fromStream = report(stream);
+			const fromFile = report(join(sessions, files[0]));
+			assert.deepEqual(fromStream.stats, fromFile.stats, "Pi streams every message and every appended entry, the gate's included");
+			assert.deepEqual(fromStream.stats.edits, { calls: 3, failed: 1 });
+			assert.deepEqual(fromStream.stats.gate, { runs: 2, green: 1, red: 1, repairs: 1, handedBack: 0 });
+			assert.deepEqual(Object.keys(fromStream.stats.providers[FLASH]), [mockProvider(FLASH)]);
+			assert.equal(fromStream.sessions[0].start, fromFile.sessions[0].start);
+			assert.equal(fromStream.sessions[0].end, fromFile.sessions[0].end);
+			assert.deepEqual(fromStream.sessions[0].run, { modelsExit: 0, role: "worker", model: `openrouter/${FLASH}`, thinking: "high", gateExit: 0, ended: true });
+			assert.equal(fromFile.sessions[0].run, undefined);
 		},
 	],
 	[

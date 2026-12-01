@@ -97,10 +97,12 @@ weaver/                  must live at ~/dev/weaver
 │   │                         thinking level per tier and role, strong model) and the open field note
 │   ├── session-report.ts     cost, models, switches per reason and strong model and what became of
 │   │                         them, request-time fallbacks, errors per upstream provider, failed
-│   │                         edits, loops, gates from Pi's session logs (offline)
-│   ├── weaver-review.ts        for weaver-review: collect (the pull request, its window, the Pi sessions in
-│   │                         it, the Cursor adapter's records, CI, the configuration under test) and
-│   │                         patterns (problem tags per lever across the saved reviews)
+│   │                         edits, loops, gates from Pi's session logs or a pi-run.sh run's JSON
+│   │                         stream (offline; role runs with the caller's model and exit codes)
+│   ├── weaver-review.ts        for weaver-review: collect (the pull request, its window, the Pi sessions or,
+│   │                         with --from role-runs, the role runs in it, the Cursor adapter's records,
+│   │                         CI, the configuration under test) and patterns (problem tags per lever
+│   │                         across the saved reviews, per origin with --from)
 │   └── container-config.ts   image build: kb reaches QMD on the host through host.docker.internal; every
 │                             other host-only MCP server and its subagent tools off
 └── test/                     unit tests; e2e/ runs real Pi against a scripted OpenRouter mock and a QMD mock
@@ -116,7 +118,7 @@ pi list       # ~/dev/weaver and npm:pi-subagents@0.87.0
 ~/dev/weaver/scripts/doctor.sh   # tools, links, login, models; --docker adds daemon and image
 ```
 
-In a session: `/plan <task>`, `/implement <step>`, `/review`, `/hard` and `/flash`, `/strong glm|kimi`, `/rewind`, `/gate`, `/skill:grill-me <idea>`, `/kb-status`. After a session: `node ~/dev/weaver/scripts/session-report.ts --cwd <repo>`.
+In a session: `/plan <task>`, `/implement <step>`, `/review`, `/hard` and `/flash`, `/strong glm|kimi`, `/rewind`, `/gate`, `/skill:grill-me <idea>`, `/kb-status`. After a session: `node ~/dev/weaver/scripts/session-report.ts --cwd <repo>`; after a headless run: `node ~/dev/weaver/scripts/session-report.ts ~/dev/weaver/runs/<run_id>.jsonl`.
 
 ## Supervision and review skills in Claude Code, Cursor and Pi
 
